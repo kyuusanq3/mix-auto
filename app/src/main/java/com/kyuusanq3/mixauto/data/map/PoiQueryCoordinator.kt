@@ -37,6 +37,7 @@ internal class PoiQueryCoordinator(
     private val trimPoiCacheToMax: (LatLng) -> Unit,
     private val resolveSearchOrigin: (Double, Double) -> Pair<Double, Double>,
     private val isValidSearchOrigin: (Double, Double) -> Boolean,
+    private val isRendererStarted: () -> Boolean,
 ) {
     fun getNearbyPois(lat: Double, lng: Double, limit: Int): List<SearchResultPlace> {
         if (limit <= 0) return emptyList()
@@ -206,6 +207,9 @@ internal class PoiQueryCoordinator(
 
     fun queryTilePois(map: MapLibreMap, queryBounds: GeoBounds): List<SearchResultPlace> {
         if (!useVectorTiles()) return emptyList()
+        // Renderer thread is gone while an embedded app owns the pane. This call waits
+        // on that thread and will not return, which ANRs the main looper.
+        if (!isRendererStarted()) return emptyList()
         val view = mapView() ?: return emptyList()
         val reference = lastKnownLocation()
         return runCatching {

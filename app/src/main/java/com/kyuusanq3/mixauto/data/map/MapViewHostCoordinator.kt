@@ -44,6 +44,15 @@ internal class MapViewHostCoordinator(
     private val handleMapLayoutChange: (MapLibreMap) -> Unit,
     private val refreshLocationOnResume: () -> Unit,
 ) {
+    /**
+     * True only while [MapView] has been started and not yet stopped.
+     * [MapLibreMap.queryRenderedFeatures] waits on the render thread; calling it after
+     * [onStop] (embedded app has the pane) blocks the caller until the process is ANR'd.
+     */
+    @Volatile
+    var rendererStarted: Boolean = false
+        private set
+
     fun createMapView(context: Context): View {
         getMapView()?.let { existing ->
             setMapReleased(false)
@@ -113,7 +122,9 @@ internal class MapViewHostCoordinator(
     }
 
     fun onStart() {
-        getMapView()?.onStart()
+        val view = getMapView()
+        view?.onStart()
+        rendererStarted = view != null
     }
 
     fun onResume() {
@@ -127,10 +138,12 @@ internal class MapViewHostCoordinator(
     }
 
     fun onStop() {
+        rendererStarted = false
         getMapView()?.onStop()
     }
 
     fun destroyMapView() {
+        rendererStarted = false
         getMapView()?.onDestroy()
         setMapView(null)
         setMapLibreMap(null)

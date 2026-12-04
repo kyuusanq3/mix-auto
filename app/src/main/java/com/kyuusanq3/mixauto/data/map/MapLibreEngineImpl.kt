@@ -445,6 +445,7 @@ class MapLibreEngineImpl(
             trimPoiCacheToMax = { poiCoordRef!!.trimPoiCacheToMax(it) },
             resolveSearchOrigin = searchOriginResolver::resolveSearchOrigin,
             isValidSearchOrigin = searchOriginResolver::isValidSearchOrigin,
+            isRendererStarted = { mapViewHost.rendererStarted },
         )
         poiOverlayCoordinator = poiCoordRef!!
         poiQueryCoordinator = poiQueryRef!!
@@ -840,7 +841,14 @@ class MapLibreEngineImpl(
 
     override fun onPause() = mapViewHost.onPause()
 
-    override fun onStop() = mapViewHost.onStop()
+    override fun onStop() {
+        // Drop an in-flight drive-by sample before the render thread stops. A query that
+        // starts after this returns empty instead of waiting on the stopped renderer.
+        encounteredPlacesSampler.cancel()
+        poiRefreshJob?.cancel()
+        poiRefreshJob = null
+        mapViewHost.onStop()
+    }
 
     override fun onDestroy() {
         mapReleased = true

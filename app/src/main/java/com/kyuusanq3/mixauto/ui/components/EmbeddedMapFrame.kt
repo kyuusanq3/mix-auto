@@ -98,6 +98,13 @@ fun EmbeddedMapFrame(
                     holder.setFormat(PixelFormat.OPAQUE)
                     setZOrderOnTop(false)
                     setZOrderMediaOverlay(false)
+                    // The embedded app on the virtual display owns input focus for the
+                    // gesture. If the host view also claims touch focus, the dispatcher
+                    // flips window focus between displays mid-gesture and drops events —
+                    // taps and drags in the pane start to feel finicky.
+                    isFocusable = false
+                    isFocusableInTouchMode = false
+                    isClickable = false
                     holder.addCallback(object : SurfaceHolder.Callback {
                         fun bind(holder: SurfaceHolder, widthPx: Int, heightPx: Int) {
                             if (widthPx <= 0 || heightPx <= 0) return

@@ -12,6 +12,7 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
+import android.view.InputDevice
 import android.view.MotionEvent
 import android.view.Surface
 import java.lang.reflect.Method
@@ -291,6 +292,10 @@ class EmbeddedMapDisplay(
         val inject = injectInputEventMethod ?: return false
         val input = inputManager ?: return false
         return try {
+            // Pin the event to the embedded touchscreen on the virtual display so the input
+            // dispatcher routes the whole gesture there without flipping window focus back
+            // to the host activity on the default display.
+            event.source = InputDevice.SOURCE_TOUCHSCREEN
             setDisplayId.invoke(event, vd.display.displayId)
             // INJECT_INPUT_EVENT_MODE_ASYNC = 0. Move events arrive every frame; the Method
             // lookups are cached so this stays off the class-lookup path.
