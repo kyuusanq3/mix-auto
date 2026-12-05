@@ -106,24 +106,37 @@ fun EmbeddedMapFrame(
                     isFocusableInTouchMode = false
                     isClickable = false
                     holder.addCallback(object : SurfaceHolder.Callback {
-                        fun bind(holder: SurfaceHolder, widthPx: Int, heightPx: Int) {
-                            if (widthPx <= 0 || heightPx <= 0) return
-                            val metrics = ctx.resources.displayMetrics
-                            val ok = display.attachSurface(
-                                surface = holder.surface,
-                                widthPx = widthPx,
-                                heightPx = heightPx,
-                                densityDpi = metrics.densityDpi,
-                            )
-                            surfaceReady = ok
-                            if (!ok) {
-                                statusMessage =
-                                    "Embedded app unavailable (platform permissions or SELinux)."
+                        // Pane size is the on-screen view. Buffer size is the producer surface,
+                        // which we pin to ~2/3 so the embedded app shades fewer pixels.
+                        fun sync(holder: SurfaceHolder, paneW: Int, paneH: Int, bufferW: Int, bufferH: Int) {
+                            if (paneW <= 0 || paneH <= 0) return
+                            val (scaledW, scaledH) = EmbeddedMapDisplay.scaledSize(paneW, paneH)
+                            if (bufferW != scaledW || bufferH != scaledH) {
+                                holder.setFixedSize(scaledW, scaledH)
+                                return
+                            }
+                            if (!holder.surface.isValid) return
+                            if (!display.isActive) {
+                                val metrics = ctx.resources.displayMetrics
+                                val ok = display.attachSurface(
+                                    surface = holder.surface,
+                                    widthPx = paneW,
+                                    heightPx = paneH,
+                                    densityDpi = metrics.densityDpi,
+                                )
+                                surfaceReady = ok
+                                if (!ok) {
+                                    statusMessage =
+                                        "Embedded app unavailable (platform permissions or SELinux)."
+                                }
+                            } else {
+                                display.resize(paneW, paneH)
                             }
                         }
 
                         override fun surfaceCreated(holder: SurfaceHolder) {
-                            bind(holder, view.width, view.height)
+                            val frame = holder.surfaceFrame
+                            sync(holder, view.width, view.height, frame.width(), frame.height())
                         }
 
                         override fun surfaceChanged(
@@ -132,11 +145,7 @@ fun EmbeddedMapFrame(
                             width: Int,
                             height: Int,
                         ) {
-                            if (!display.isActive) {
-                                bind(holder, width, height)
-                            } else if (width > 0 && height > 0) {
-                                display.resize(width, height)
-                            }
+                            sync(holder, view.width, view.height, width, height)
                         }
 
                         override fun surfaceDestroyed(holder: SurfaceHolder) {
@@ -158,7 +167,12 @@ fun EmbeddedMapFrame(
             },
             modifier = Modifier.fillMaxSize(),
             update = { view ->
-                if (surfaceReady && view.width > 0 && view.height > 0) {
+                if (view.width <= 0 || view.height <= 0) return@AndroidView
+                val (scaledW, scaledH) = EmbeddedMapDisplay.scaledSize(view.width, view.height)
+                val frame = view.holder.surfaceFrame
+                if (frame.width() != scaledW || frame.height() != scaledH) {
+                    view.holder.setFixedSize(scaledW, scaledH)
+                } else if (surfaceReady) {
                     display.resize(view.width, view.height)
                 }
             },

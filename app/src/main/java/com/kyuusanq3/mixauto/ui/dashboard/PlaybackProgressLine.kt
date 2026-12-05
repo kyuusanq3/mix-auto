@@ -53,6 +53,7 @@ internal fun PlaybackProgressLine(
     modifier: Modifier = Modifier,
     strokeWidth: Dp = 4.dp,
 ) {
+    if (LocalEmbeddedPaneActive.current) return
     val positionState = rememberUpdatedState(playbackPositionMs)
     val playingState = rememberUpdatedState(isPlaying)
     var positionAnchorMs by remember { mutableLongStateOf(playbackPositionMs) }

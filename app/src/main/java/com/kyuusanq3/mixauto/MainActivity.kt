@@ -290,7 +290,9 @@ class MainActivity : ComponentActivity() {
                                 showOnboarding = false
                                 requestLocationPermissionIfNeeded()
                                 refreshMediaSessionsAndBootAudio()
-                                appUpdateViewModel.checkForUpdate(autoPrompt = true)
+                                if (!BuildConfig.HEADUNIT_SYSTEM) {
+                                    appUpdateViewModel.checkForUpdate(autoPrompt = true)
+                                }
                             },
                         )
                     }
@@ -361,7 +363,7 @@ class MainActivity : ComponentActivity() {
             }
         }
         StartupTrace.mark("setContent done")
-        if (!shouldShowOnboarding && savedInstanceState == null) {
+        if (!shouldShowOnboarding && savedInstanceState == null && !BuildConfig.HEADUNIT_SYSTEM) {
             appUpdateViewModel.checkForUpdate(autoPrompt = true)
         }
         if (!shouldShowOnboarding) {

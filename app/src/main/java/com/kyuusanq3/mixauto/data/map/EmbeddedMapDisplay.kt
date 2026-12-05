@@ -11,11 +11,13 @@ import android.net.Uri
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.graphics.Matrix
 import android.util.Log
 import android.view.InputDevice
 import android.view.MotionEvent
 import android.view.Surface
 import java.lang.reflect.Method
+import kotlin.math.roundToInt
 import com.kyuusanq3.mixauto.ui.components.canLaunchApp
 import com.kyuusanq3.mixauto.ui.settings.DeveloperSettings
 
@@ -43,13 +45,19 @@ class EmbeddedMapDisplay(
     private val mainHandler = Handler(Looper.getMainLooper())
     private var virtualDisplay: VirtualDisplay? = null
     private var surface: Surface? = null
+    /** On-screen pane size. Touch events arrive in this space. */
+    private var paneWidthPx: Int = 0
+    private var paneHeightPx: Int = 0
+    /** Virtual-display buffer. About two-thirds of the pane so Maps shades fewer pixels. */
     private var widthPx: Int = 0
     private var heightPx: Int = 0
     private var densityDpi: Int = 0
+    private var deviceDensityDpi: Int = 0
     private var launchedPackage: String? = null
     private var pendingWidth: Int = 0
     private var pendingHeight: Int = 0
     private val resizeRunnable = Runnable { applyPendingResize() }
+    private val touchScaleMatrix = Matrix()
     private val inputManager: InputManager? by lazy {
         appContext.getSystemService(InputManager::class.java)
     }
@@ -87,9 +95,8 @@ class EmbeddedMapDisplay(
             return false
         }
         this.surface = surface
-        this.widthPx = widthPx
-        this.heightPx = heightPx
-        this.densityDpi = densityDpi.coerceAtLeast(1)
+        deviceDensityDpi = densityDpi.coerceAtLeast(1)
+        rememberScaledSize(widthPx, heightPx)
 
         val existing = virtualDisplay
         if (existing != null) {
@@ -155,7 +162,8 @@ class EmbeddedMapDisplay(
             if (vd != null) {
                 Log.i(
                     TAG,
-                    "create: displayId=${vd.display.displayId} flags=$flags ${widthPx}x$heightPx",
+                    "create: displayId=${vd.display.displayId} flags=$flags " +
+                        "buffer=${widthPx}x$heightPx pane=${paneWidthPx}x$paneHeightPx",
                 )
                 return vd
             }
@@ -188,7 +196,11 @@ class EmbeddedMapDisplay(
     fun resize(widthPx: Int, heightPx: Int) {
         if (widthPx <= 0 || heightPx <= 0) return
         if (virtualDisplay == null) return
-        if (widthPx == this.widthPx && heightPx == this.heightPx) {
+        val scaled = scaledEmbed(widthPx, heightPx, deviceDensityDpi)
+        if (scaled.widthPx == this.widthPx &&
+            scaled.heightPx == this.heightPx &&
+            scaled.densityDpi == this.densityDpi
+        ) {
             pendingWidth = widthPx
             pendingHeight = heightPx
             mainHandler.removeCallbacks(resizeRunnable)
@@ -205,17 +217,33 @@ class EmbeddedMapDisplay(
 
     private fun applyPendingResize() {
         val vd = virtualDisplay ?: return
-        val w = pendingWidth
-        val h = pendingHeight
-        if (w <= 0 || h <= 0 || (w == widthPx && h == heightPx)) return
-        widthPx = w
-        heightPx = h
+        val paneW = pendingWidth
+        val paneH = pendingHeight
+        if (paneW <= 0 || paneH <= 0) return
+        val scaled = scaledEmbed(paneW, paneH, deviceDensityDpi)
+        if (scaled.widthPx == widthPx &&
+            scaled.heightPx == heightPx &&
+            scaled.densityDpi == densityDpi
+        ) {
+            return
+        }
+        rememberScaledSize(paneW, paneH)
         try {
-            vd.resize(w, h, densityDpi)
-            Log.d(TAG, "resize: ${w}x$h")
+            vd.resize(widthPx, heightPx, densityDpi)
+            Log.d(TAG, "resize: buffer=${widthPx}x$heightPx pane=${paneW}x$paneH")
         } catch (t: Throwable) {
             Log.w(TAG, "resize failed", t)
         }
+    }
+
+    /** Store the pane size and the scaled buffer size that keeps the same logical dp. */
+    private fun rememberScaledSize(paneW: Int, paneH: Int) {
+        val scaled = scaledEmbed(paneW, paneH, deviceDensityDpi)
+        paneWidthPx = paneW
+        paneHeightPx = paneH
+        widthPx = scaled.widthPx
+        heightPx = scaled.heightPx
+        densityDpi = scaled.densityDpi
     }
 
     /**
@@ -296,6 +324,7 @@ class EmbeddedMapDisplay(
             // dispatcher routes the whole gesture there without flipping window focus back
             // to the host activity on the default display.
             event.source = InputDevice.SOURCE_TOUCHSCREEN
+            scaleTouchToDisplay(event)
             setDisplayId.invoke(event, vd.display.displayId)
             // INJECT_INPUT_EVENT_MODE_ASYNC = 0. Move events arrive every frame; the Method
             // lookups are cached so this stays off the class-lookup path.
@@ -318,6 +347,22 @@ class EmbeddedMapDisplay(
         if (!packageName.isNullOrBlank()) {
             finishEscapedTasks(packageName)
         }
+    }
+
+    /**
+     * Pane touches are in on-screen pixels. The virtual display is the scaled buffer, so
+     * map the event (including historical points) into that smaller space.
+     */
+    private fun scaleTouchToDisplay(event: MotionEvent) {
+        val paneW = paneWidthPx
+        val paneH = paneHeightPx
+        if (paneW <= 0 || paneH <= 0) return
+        if (widthPx == paneW && heightPx == paneH) return
+        touchScaleMatrix.setScale(
+            widthPx.toFloat() / paneW.toFloat(),
+            heightPx.toFloat() / paneH.toFloat(),
+        )
+        event.transform(touchScaleMatrix)
     }
 
     private fun releaseDisplay() {
@@ -365,6 +410,44 @@ class EmbeddedMapDisplay(
         private const val DISPLAY_NAME = "mix-auto-embedded-map"
         private const val RESIZE_DEBOUNCE_MS = 120L
         private const val INJECT_INPUT_EVENT_MODE_ASYNC = 0
+        private const val EMBED_RENDER_SCALE = 2f / 3f
+        private const val MIN_EMBED_DIM_PX = 480
+
+        /**
+         * Buffer size for a pane of [widthPx] x [heightPx]. Same scale on both axes and on
+         * density, so the embedded app keeps the pane's logical dp and only shades fewer pixels.
+         * The short side stays at least [MIN_EMBED_DIM_PX] unless that would upscale the pane.
+         */
+        fun scaledSize(widthPx: Int, heightPx: Int): Pair<Int, Int> {
+            val scaled = scaledEmbed(widthPx, heightPx, densityDpi = 1)
+            return scaled.widthPx to scaled.heightPx
+        }
+
+        private fun scaledEmbed(widthPx: Int, heightPx: Int, densityDpi: Int): ScaledEmbed {
+            val scale = embedRenderScale(widthPx, heightPx)
+            return ScaledEmbed(
+                widthPx = scaleAxis(widthPx, scale),
+                heightPx = scaleAxis(heightPx, scale),
+                densityDpi = scaleAxis(densityDpi, scale),
+            )
+        }
+
+        private fun embedRenderScale(widthPx: Int, heightPx: Int): Float {
+            if (widthPx <= 0 || heightPx <= 0) return EMBED_RENDER_SCALE
+            val minDim = minOf(widthPx, heightPx)
+            if (minDim * EMBED_RENDER_SCALE >= MIN_EMBED_DIM_PX) return EMBED_RENDER_SCALE
+            return (MIN_EMBED_DIM_PX.toFloat() / minDim.toFloat()).coerceAtMost(1f)
+        }
+
+        private fun scaleAxis(px: Int, scale: Float): Int {
+            return (px * scale).roundToInt().coerceAtLeast(1)
+        }
+
+        private data class ScaledEmbed(
+            val widthPx: Int,
+            val heightPx: Int,
+            val densityDpi: Int,
+        )
 
         private fun reflectedMethod(clazz: Class<*>, name: String, vararg params: Class<*>?): Method? {
             return try {

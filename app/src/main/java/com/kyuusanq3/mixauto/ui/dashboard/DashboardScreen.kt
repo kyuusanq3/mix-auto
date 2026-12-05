@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -19,6 +20,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.zIndex
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.kyuusanq3.mixauto.BuildConfig
 import com.kyuusanq3.mixauto.data.apps.LaunchableAppEntry
 import com.kyuusanq3.mixauto.domain.map.CarMapEngine
 import com.kyuusanq3.mixauto.domain.map.SearchResultPlace
@@ -256,6 +258,9 @@ fun DashboardScreen(
             onCheckForUpdate = appUpdateViewModel::checkForUpdate,
             onDownloadUpdate = appUpdateViewModel::downloadUpdate,
             onInstallApk = onInstallApk,
+            onPickUpdateApk = appUpdateViewModel::importManualApk,
+            onInstallManualApk = appUpdateViewModel::installManualApk,
+            onCancelManualUpdate = appUpdateViewModel::clearManualUpdate,
             isAudioPlayerMinimized = audioPlayerMinimized,
             onToggleAudioPlayerMinimized = launcherViewModel::toggleAudioPlayerMinimized,
             isPortrait = isPortrait,
@@ -292,6 +297,9 @@ fun DashboardScreen(
         isLeftHandDrive = isLeftHandDrive,
     )
 
+    CompositionLocalProvider(
+        LocalEmbeddedPaneActive provides !launcherViewModel.embeddedPanePackage.isNullOrBlank(),
+    ) {
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -334,16 +342,19 @@ fun DashboardScreen(
                     onVerticalDockWidthChanged = { verticalDockWidthPx = it },
                 )
             }
-            AppUpdatePrompts(
-                uiState = appUpdateState,
-                showDownloadOffer = showDownloadOffer,
-                showInstallOffer = showInstallOffer,
-                onDownloadUpdate = appUpdateViewModel::downloadUpdate,
-                onDismissDownloadOffer = appUpdateViewModel::dismissDownloadOffer,
-                onInstallApk = onInstallApk,
-                onDismissInstallOffer = appUpdateViewModel::dismissInstallOffer,
-                modifier = Modifier.zIndex(3f),
-            )
+            if (!BuildConfig.HEADUNIT_SYSTEM) {
+                AppUpdatePrompts(
+                    uiState = appUpdateState,
+                    showDownloadOffer = showDownloadOffer,
+                    showInstallOffer = showInstallOffer,
+                    onDownloadUpdate = appUpdateViewModel::downloadUpdate,
+                    onDismissDownloadOffer = appUpdateViewModel::dismissDownloadOffer,
+                    onInstallApk = onInstallApk,
+                    onDismissInstallOffer = appUpdateViewModel::dismissInstallOffer,
+                    modifier = Modifier.zIndex(3f),
+                )
+            }
         }
+    }
     }
 }

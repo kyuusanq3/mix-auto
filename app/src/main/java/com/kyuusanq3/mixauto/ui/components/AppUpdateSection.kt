@@ -105,6 +105,16 @@ internal fun AppUpdateSection(
                 )
             }
 
+            AppUpdateState.Importing,
+            AppUpdateState.Installing,
+            is AppUpdateState.ManualReady,
+            -> {
+                CarLabelText(
+                    text = "Update in progress",
+                    style = MaterialTheme.typography.labelMedium,
+                )
+            }
+
             is AppUpdateState.ReadyToInstall -> {
                 Button(
                     onClick = { onInstallApk(state.apkFile) },

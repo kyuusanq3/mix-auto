@@ -1,5 +1,6 @@
 package com.kyuusanq3.mixauto.ui.dashboard
 
+import android.net.Uri
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -110,6 +111,9 @@ internal fun DashboardSecondaryPane(
     onCheckForUpdate: () -> Unit,
     onDownloadUpdate: () -> Unit,
     onInstallApk: (File) -> Unit,
+    onPickUpdateApk: (Uri) -> Unit,
+    onInstallManualApk: () -> Unit,
+    onCancelManualUpdate: () -> Unit,
     isAudioPlayerMinimized: Boolean,
     onToggleAudioPlayerMinimized: () -> Unit,
     isPortrait: Boolean,
@@ -187,6 +191,9 @@ internal fun DashboardSecondaryPane(
         onCheckForUpdate = onCheckForUpdate,
         onDownloadUpdate = onDownloadUpdate,
         onInstallApk = onInstallApk,
+        onPickUpdateApk = onPickUpdateApk,
+        onInstallManualApk = onInstallManualApk,
+        onCancelManualUpdate = onCancelManualUpdate,
         isAudioPlayerMinimized = isAudioPlayerMinimized,
         onToggleAudioPlayerMinimized = onToggleAudioPlayerMinimized,
         isPortrait = isPortrait,
@@ -267,6 +274,9 @@ private fun MediaOrSettingsPane(
     onCheckForUpdate: () -> Unit,
     onDownloadUpdate: () -> Unit,
     onInstallApk: (File) -> Unit,
+    onPickUpdateApk: (Uri) -> Unit,
+    onInstallManualApk: () -> Unit,
+    onCancelManualUpdate: () -> Unit,
     isAudioPlayerMinimized: Boolean,
     onToggleAudioPlayerMinimized: () -> Unit,
     isPortrait: Boolean,
@@ -353,6 +363,9 @@ private fun MediaOrSettingsPane(
                     onCheckForUpdate = onCheckForUpdate,
                     onDownloadUpdate = onDownloadUpdate,
                     onInstallApk = onInstallApk,
+                    onPickUpdateApk = onPickUpdateApk,
+                    onInstallManualApk = onInstallManualApk,
+                    onCancelManualUpdate = onCancelManualUpdate,
                     onDismiss = onDismissPanel,
                     modifier = Modifier.fillMaxSize(),
                 )

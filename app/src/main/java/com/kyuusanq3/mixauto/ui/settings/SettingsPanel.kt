@@ -22,9 +22,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import android.net.Uri
 import android.widget.Toast
+import com.kyuusanq3.mixauto.BuildConfig
 import com.kyuusanq3.mixauto.data.map.MixAutoPuckLog
 import com.kyuusanq3.mixauto.ui.components.AppUpdateSection
+import com.kyuusanq3.mixauto.ui.components.ManualUpdateSection
 import com.kyuusanq3.mixauto.ui.components.PanelHeaderRow
 import com.kyuusanq3.mixauto.ui.components.SettingsSwitchRow
 import com.kyuusanq3.mixauto.ui.components.carScrollbar
@@ -54,6 +57,9 @@ internal fun SettingsContent(
     onCheckForUpdate: () -> Unit,
     onDownloadUpdate: () -> Unit,
     onInstallApk: (File) -> Unit,
+    onPickUpdateApk: (Uri) -> Unit,
+    onInstallManualApk: () -> Unit,
+    onCancelManualUpdate: () -> Unit,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -158,12 +164,21 @@ internal fun SettingsContent(
                 },
             )
 
-            AppUpdateSection(
-                state = appUpdateState,
-                onCheckForUpdate = onCheckForUpdate,
-                onDownloadUpdate = onDownloadUpdate,
-                onInstallApk = onInstallApk,
-            )
+            if (BuildConfig.HEADUNIT_SYSTEM) {
+                ManualUpdateSection(
+                    state = appUpdateState,
+                    onPickApk = onPickUpdateApk,
+                    onInstall = onInstallManualApk,
+                    onCancel = onCancelManualUpdate,
+                )
+            } else {
+                AppUpdateSection(
+                    state = appUpdateState,
+                    onCheckForUpdate = onCheckForUpdate,
+                    onDownloadUpdate = onDownloadUpdate,
+                    onInstallApk = onInstallApk,
+                )
+            }
 
             val context = LocalContext.current
             val saveLogsLauncher = rememberLauncherForActivityResult(

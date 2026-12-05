@@ -1,5 +1,7 @@
 package com.kyuusanq3.mixauto.ui.dashboard
 
+import androidx.compose.runtime.staticCompositionLocalOf
+import android.net.Uri
 import com.kyuusanq3.mixauto.data.apps.LaunchableAppEntry
 import com.kyuusanq3.mixauto.domain.map.CarMapEngine
 import com.kyuusanq3.mixauto.domain.map.SearchResultPlace
@@ -94,6 +96,9 @@ internal data class DashboardSecondaryPaneProps(
     val onCheckForUpdate: () -> Unit,
     val onDownloadUpdate: () -> Unit,
     val onInstallApk: (File) -> Unit,
+    val onPickUpdateApk: (Uri) -> Unit,
+    val onInstallManualApk: () -> Unit,
+    val onCancelManualUpdate: () -> Unit,
     val isAudioPlayerMinimized: Boolean,
     val onToggleAudioPlayerMinimized: () -> Unit,
     val isPortrait: Boolean,
@@ -137,3 +142,6 @@ internal data class DashboardLayoutProps(
     val onMapMediaRatioChange: (Float) -> Unit,
     val isLeftHandDrive: Boolean,
 )
+
+/** True while a shortcut app is drawn in the map pane. Per-frame meters hide themselves. */
+internal val LocalEmbeddedPaneActive = staticCompositionLocalOf { false }

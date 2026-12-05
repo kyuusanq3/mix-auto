@@ -365,6 +365,7 @@ private fun MinimizedPlaybackMeter(
     wideBars: Boolean,
     modifier: Modifier = Modifier,
 ) {
+    if (LocalEmbeddedPaneActive.current) return
     when (audioMeterStyle) {
         AudioMeterStyle.PROGRESS_LINE -> PlaybackProgressLine(
             isPlaying = mediaState.isPlaying,

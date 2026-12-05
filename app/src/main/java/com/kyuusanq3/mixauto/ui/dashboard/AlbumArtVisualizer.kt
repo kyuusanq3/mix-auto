@@ -108,6 +108,7 @@ internal fun AnimatedSpectrumVisualizer(
     barLayout: VisualizerBarLayout,
     modifier: Modifier = Modifier,
 ) {
+    if (LocalEmbeddedPaneActive.current) return
     val periods = remember(barCount) {
         FloatArray(barCount) { index -> 720f + index * 65f }
     }
@@ -348,6 +349,7 @@ fun DockMiniVisualizer(
     barCount: Int = DOCK_MINI_VISUALIZER_BAR_COUNT,
     wide: Boolean = false,
 ) {
+    if (LocalEmbeddedPaneActive.current) return
     AnimatedSpectrumVisualizer(
         barCount = barCount,
         isPlaying = isPlaying,
