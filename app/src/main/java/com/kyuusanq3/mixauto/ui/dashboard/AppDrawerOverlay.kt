@@ -1,13 +1,14 @@
 package com.kyuusanq3.mixauto.ui.dashboard
 
 import android.util.Log
+import com.kyuusanq3.mixauto.StartupTrace
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -21,18 +22,19 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Android
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -73,6 +75,11 @@ fun AppDrawerOverlay(
     val context = LocalContext.current
     val launcherViewModel: LauncherViewModel = viewModel()
     var query by remember { mutableStateOf("") }
+    val dockPinnedPackagesSet = remember(dockPinnedPackages) { dockPinnedPackages.toSet() }
+
+    LaunchedEffect(launchableApps.size) {
+        StartupTrace.mark("app drawer shown apps=" + launchableApps.size)
+    }
 
     val filteredApps = remember(launchableApps, query) {
         if (query.length < 1) {
@@ -111,6 +118,31 @@ fun AppDrawerOverlay(
                 onClose = onDismiss,
                 closeContentDescription = "Close app drawer",
                 largeActions = true,
+                afterTitle = {
+                    OutlinedTextField(
+                        value = query,
+                        onValueChange = { query = it },
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(horizontal = CarDimensions.PaneGap),
+                        placeholder = { CarLabelText("Search apps") },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = Icons.Filled.Search,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                            )
+                        },
+                        singleLine = true,
+                        colors = TextFieldDefaults.colors(
+                            focusedTextColor = MaterialTheme.colorScheme.onSurface,
+                            unfocusedTextColor = MaterialTheme.colorScheme.onSurface,
+                            cursorColor = ElectricCyan,
+                            focusedIndicatorColor = ElectricCyan,
+                            unfocusedIndicatorColor = MaterialTheme.colorScheme.outline,
+                        ),
+                    )
+                },
             ) {
                 PanelHeaderIconButton(
                     onClick = onOpenLauncherSettings,
@@ -119,30 +151,6 @@ fun AppDrawerOverlay(
                     large = true,
                 )
             }
-
-            OutlinedTextField(
-                value = query,
-                onValueChange = { query = it },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(vertical = CarDimensions.PaneGap),
-                placeholder = { CarLabelText("Search apps") },
-                leadingIcon = {
-                    Icon(
-                        imageVector = Icons.Filled.Search,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                    )
-                },
-                singleLine = true,
-                colors = TextFieldDefaults.colors(
-                    focusedTextColor = MaterialTheme.colorScheme.onSurface,
-                    unfocusedTextColor = MaterialTheme.colorScheme.onSurface,
-                    cursorColor = ElectricCyan,
-                    focusedIndicatorColor = ElectricCyan,
-                    unfocusedIndicatorColor = MaterialTheme.colorScheme.outline,
-                ),
-            )
 
             when {
                 isLoading && filteredApps.isEmpty() && filteredFirstPartyApps.isEmpty() -> {
@@ -185,7 +193,7 @@ fun AppDrawerOverlay(
                             columnCount = launcherViewModel.appDrawerColumnCount,
                             rowCount = launcherViewModel.appDrawerRowCount,
                             pagingMode = launcherViewModel.appDrawerPagingMode,
-                            dockPinnedPackages = dockPinnedPackages,
+                            dockPinnedPackages = dockPinnedPackagesSet,
                             maxDockPinnedApps = maxDockPinnedApps,
                             onToggleDockPin = onToggleDockPin,
                             onLaunch = { app -> launchApp(context, app) },
@@ -241,20 +249,23 @@ internal fun AppDrawerItem(
 ) {
     val icon = rememberAppIcon(app.packageName)
     var showMenu by remember { mutableStateOf(false) }
+    val currentToggleDockPin by rememberUpdatedState(onToggleDockPin)
 
     AppDrawerSquareCard(
         modifier = modifier,
         onClick = onLaunch,
         onLongClick = { showMenu = true },
         overlay = {
-            AppContextDropdownMenu(
-                expanded = showMenu,
-                onDismissRequest = { showMenu = false },
-                packageName = app.packageName,
-                isPinnedToDock = isPinnedToDock,
-                canAddToDock = canAddToDock,
-                onToggleDockPin = onToggleDockPin,
-            )
+            if (showMenu) {
+                AppContextDropdownMenu(
+                    expanded = true,
+                    onDismissRequest = { showMenu = false },
+                    packageName = app.packageName,
+                    isPinnedToDock = isPinnedToDock,
+                    canAddToDock = canAddToDock,
+                    onToggleDockPin = currentToggleDockPin,
+                )
+            }
         },
     ) {
         AppDrawerSquareFace(
@@ -299,16 +310,10 @@ private fun AppDrawerSquareCard(
         } else {
             Modifier.clickable(onClick = onClick)
         }
-        ElevatedCard(
+        Card(
             modifier = Modifier
                 .fillMaxSize()
                 .then(tapModifier),
-            elevation = CardDefaults.elevatedCardElevation(
-                defaultElevation = CarDimensions.CardElevation,
-            ),
-            colors = CardDefaults.elevatedCardColors(
-                containerColor = MaterialTheme.colorScheme.surface,
-            ),
         ) {
             content()
         }
@@ -328,14 +333,14 @@ private fun AppDrawerSquareFace(
             .padding(CarDimensions.PaneGap),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        BoxWithConstraints(
+        Box(
             modifier = Modifier
                 .weight(1f)
+                .aspectRatio(1f)
                 .fillMaxWidth(),
             contentAlignment = Alignment.Center,
         ) {
-            val iconSize = if (maxWidth < maxHeight) maxWidth else maxHeight
-            icon(iconSize)
+            icon(CarDimensions.AppIconSize)
         }
         if (labelSizeSp > 0) {
             CarLabelText(
@@ -350,8 +355,9 @@ private fun AppDrawerSquareFace(
 
 internal fun launchApp(context: android.content.Context, app: LaunchableAppEntry) {
     try {
-        app.launchIntent.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
-        context.startActivity(app.launchIntent)
+        val launchIntent = android.content.Intent(app.launchIntent)
+            .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+        context.startActivity(launchIntent)
     } catch (exception: Exception) {
         Log.w(TAG, "Failed to launch ${app.label}", exception)
     }

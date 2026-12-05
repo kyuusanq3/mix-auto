@@ -26,6 +26,7 @@ fun PanelHeaderRow(
     titleStyle: TextStyle = MaterialTheme.typography.headlineSmall,
     compact: Boolean = false,
     largeActions: Boolean = false,
+    afterTitle: (@Composable RowScope.() -> Unit)? = null,
     trailingContent: @Composable RowScope.() -> Unit = {},
 ) {
     val tapTarget = if (largeActions) {
@@ -47,11 +48,19 @@ fun PanelHeaderRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
-        CarHeadlineText(
-            text = title,
-            style = resolvedTitleStyle,
-            modifier = Modifier.weight(1f),
-        )
+        if (afterTitle == null) {
+            CarHeadlineText(
+                text = title,
+                style = resolvedTitleStyle,
+                modifier = Modifier.weight(1f),
+            )
+        } else {
+            CarHeadlineText(
+                text = title,
+                style = resolvedTitleStyle,
+            )
+            afterTitle()
+        }
         trailingContent()
         OverlayCloseButton(
             onClick = onClose,

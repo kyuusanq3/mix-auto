@@ -70,6 +70,7 @@ fun ReminderChecklistScreen(
                 title = "Reminder Checklist",
                 onClose = onDismiss,
                 closeContentDescription = "Close Reminder Checklist",
+                largeActions = true,
             )
 
             SettingsSwitchRow(

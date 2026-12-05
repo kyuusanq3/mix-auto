@@ -18,6 +18,7 @@ import com.kyuusanq3.mixauto.data.apps.LaunchableAppEntry
 import com.kyuusanq3.mixauto.data.apps.LaunchableAppsRepository
 import com.kyuusanq3.mixauto.domain.map.SearchResultPlace
 import com.kyuusanq3.mixauto.ui.components.canLaunchApp
+import com.kyuusanq3.mixauto.ui.components.invalidateAppIcon
 import com.kyuusanq3.mixauto.ui.dashboard.ActivePanel
 import com.kyuusanq3.mixauto.ui.dashboard.AlbumArtMode
 import com.kyuusanq3.mixauto.ui.dashboard.AudioMeterStyle
@@ -188,6 +189,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
 
     fun closeFirstPartyApp() {
         openFirstPartyApp = null
+        setActivePanel(ActivePanel.APP_DRAWER)
     }
 
     var reminderPopupVisible by mutableStateOf(
@@ -286,6 +288,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
 
     private val packageChangedReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
+            intent?.data?.schemeSpecificPart?.let(::invalidateAppIcon)
             ensureLaunchableAppsLoaded()
         }
     }
@@ -299,7 +302,9 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             }
             val apps = launchableAppsRepository.getLaunchableApps()
             if (generation != launchableAppsRefreshGeneration) return@launch
-            launchableApps = apps
+            if (!launchableApps.hasSameDrawerEntriesAs(apps)) {
+                launchableApps = apps
+            }
             isAppDrawerLoading = false
         }
     }
@@ -366,6 +371,19 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             packageWatcherRegistered = true
         }.onFailure { error ->
             Log.w(TAG, "Package install watcher was not registered", error)
+        }
+    }
+
+    private fun List<LaunchableAppEntry>.hasSameDrawerEntriesAs(
+        other: List<LaunchableAppEntry>,
+    ): Boolean {
+        if (size != other.size) return false
+        return indices.all { index ->
+            val current = this[index]
+            val next = other[index]
+            current.packageName == next.packageName &&
+                current.label == next.label &&
+                current.launchIntent.component == next.launchIntent.component
         }
     }
 

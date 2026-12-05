@@ -111,12 +111,13 @@ fun AudioPlayerListContent(
                     title = headerTitle,
                     onClose = onDismiss,
                     closeContentDescription = "Close audio player list",
+                    largeActions = true,
                 )
             } else if (headerTitle != null || showCloseButton) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(max = CarDimensions.PanelHeaderTapTarget),
+                        .heightIn(max = CarDimensions.SettingsHeaderTapTarget),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
@@ -133,6 +134,7 @@ fun AudioPlayerListContent(
                         OverlayCloseButton(
                             onClick = onDismiss,
                             contentDescription = "Close audio player list",
+                            large = true,
                         )
                     }
                 }

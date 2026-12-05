@@ -62,6 +62,7 @@ fun AddPlaceFromLinkContent(
                 onClose = onDismiss,
                 closeContentDescription = "Back to destination search",
                 compact = true,
+                largeActions = true,
             )
 
             CarBodyText(

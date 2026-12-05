@@ -377,7 +377,7 @@ class LauncherPreferences(context: Context) {
             prefs.edit().putBoolean(KEY_FLOATING_WINDOW_ENABLED, value).apply()
         }
 
-    /** Overlay width as a percent of the screen width, stored in 10% steps from 20 to 80. */
+    /** Maximum overlay width as a percent of the screen, stored in 10% steps from 20 to 80. */
     var floatingWindowWidthPercent: Int
         get() = quantizeFloatingWindowWidthPercent(
             prefs.getInt(KEY_FLOATING_WINDOW_WIDTH_PERCENT, DEFAULT_FLOATING_WINDOW_WIDTH_PERCENT),
@@ -464,7 +464,7 @@ class LauncherPreferences(context: Context) {
         private const val KEY_FLOATING_WINDOW_WIDTH_PERCENT = "floating_window_width_percent"
         private const val KEY_FLOATING_WINDOW_H_PERCENT = "floating_window_h_percent"
         private const val KEY_FLOATING_WINDOW_V_PERCENT = "floating_window_v_percent"
-        const val DEFAULT_FLOATING_WINDOW_WIDTH_PERCENT = 40
+        const val DEFAULT_FLOATING_WINDOW_WIDTH_PERCENT = 30
         const val MIN_FLOATING_WINDOW_WIDTH_PERCENT = 20
         const val MAX_FLOATING_WINDOW_WIDTH_PERCENT = 80
         const val DEFAULT_FLOATING_WINDOW_H_PERCENT = 100

@@ -95,6 +95,7 @@ fun MapDataPanelContent(
             title = "Map Data",
             onClose = onDismiss,
             closeContentDescription = "Close map data",
+            largeActions = true,
         )
 
         MapDataSectionContent(

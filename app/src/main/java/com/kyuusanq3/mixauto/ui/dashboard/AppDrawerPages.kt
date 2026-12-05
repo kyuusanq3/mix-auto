@@ -53,7 +53,7 @@ internal fun AppDrawerAppGrid(
     columnCount: Int,
     rowCount: Int,
     pagingMode: AppDrawerPagingMode,
-    dockPinnedPackages: List<String>,
+    dockPinnedPackages: Set<String>,
     maxDockPinnedApps: Int,
     onToggleDockPin: (String) -> Unit,
     onLaunch: (LaunchableAppEntry) -> Unit,
@@ -258,15 +258,17 @@ private fun AppDrawerPage(
     columnCount: Int,
     pageRowSlots: Int,
     labelSizeSp: Int,
-    dockPinnedPackages: List<String>,
+    dockPinnedPackages: Set<String>,
     maxDockPinnedApps: Int,
     onToggleDockPin: (String) -> Unit,
     onLaunch: (LaunchableAppEntry) -> Unit,
     onLaunchMixAuto: (FirstPartyAppEntry) -> Unit,
 ) {
-    val cells = mixAutoApps.map { DrawerPageCell.MixAuto(it) } +
-        apps.map { DrawerPageCell.Installed(it) }
-    val rows = cells.chunked(columnCount)
+    val cells = remember(mixAutoApps, apps) {
+        mixAutoApps.map { DrawerPageCell.MixAuto(it) } +
+            apps.map { DrawerPageCell.Installed(it) }
+    }
+    val rows = remember(cells, columnCount) { cells.chunked(columnCount) }
     val slots = pageRowSlots.coerceAtLeast(1)
     Column(
         modifier = Modifier.fillMaxSize(),
@@ -298,7 +300,7 @@ private fun DrawerMixedRow(
     rowCells: List<DrawerPageCell>,
     columnCount: Int,
     labelSizeSp: Int,
-    dockPinnedPackages: List<String>,
+    dockPinnedPackages: Set<String>,
     maxDockPinnedApps: Int,
     onToggleDockPin: (String) -> Unit,
     onLaunch: (LaunchableAppEntry) -> Unit,
@@ -376,7 +378,7 @@ private fun DrawerGridItem(
     app: LaunchableAppEntry,
     cellHeight: Dp?,
     labelSizeSp: Int,
-    dockPinnedPackages: List<String>,
+    dockPinnedPackages: Set<String>,
     maxDockPinnedApps: Int,
     onToggleDockPin: (String) -> Unit,
     onLaunch: (LaunchableAppEntry) -> Unit,
@@ -387,11 +389,11 @@ private fun DrawerGridItem(
     } else {
         modifier.fillMaxHeight()
     }
+    val isPinnedToDock = app.packageName in dockPinnedPackages
     AppDrawerItem(
         app = app,
-        isPinnedToDock = app.packageName in dockPinnedPackages,
-        canAddToDock = app.packageName in dockPinnedPackages ||
-            dockPinnedPackages.size < maxDockPinnedApps,
+        isPinnedToDock = isPinnedToDock,
+        canAddToDock = isPinnedToDock || dockPinnedPackages.size < maxDockPinnedApps,
         onToggleDockPin = { onToggleDockPin(app.packageName) },
         onLaunch = { onLaunch(app) },
         labelSizeSp = labelSizeSp,

@@ -7,6 +7,7 @@ import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
 import android.content.Intent
+import android.content.res.ColorStateList
 import android.graphics.PixelFormat
 import android.os.Build
 import android.os.Handler
@@ -19,6 +20,7 @@ import android.view.LayoutInflater
 import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.core.app.NotificationCompat
@@ -67,7 +69,8 @@ class FloatingWindowService : Service() {
 
     private var timeView: TextView? = null
     private var weatherView: TextView? = null
-    private var trafficView: TextView? = null
+    private var temperatureView: TextView? = null
+    private var trafficView: ImageView? = null
     private var trackTitleView: TextView? = null
     private var trackArtistView: TextView? = null
 
@@ -164,9 +167,13 @@ class FloatingWindowService : Service() {
         val root = LayoutInflater.from(this).inflate(R.layout.floating_window, null) as LinearLayout
         timeView = root.findViewById(R.id.mix_auto_floating_time)
         weatherView = root.findViewById(R.id.mix_auto_floating_weather)
+        temperatureView = root.findViewById(R.id.mix_auto_floating_temperature)
         trafficView = root.findViewById(R.id.mix_auto_floating_traffic)
         trackTitleView = root.findViewById(R.id.mix_auto_floating_track_title)
         trackArtistView = root.findViewById(R.id.mix_auto_floating_track_artist)
+        val textCap = contentMaxWidthPx()
+        trackTitleView?.maxWidth = textCap
+        trackArtistView?.maxWidth = textCap
 
         val layoutType = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
@@ -175,7 +182,7 @@ class FloatingWindowService : Service() {
             WindowManager.LayoutParams.TYPE_PHONE
         }
         val params = WindowManager.LayoutParams(
-            overlayWidthPx(),
+            WindowManager.LayoutParams.WRAP_CONTENT,
             WindowManager.LayoutParams.WRAP_CONTENT,
             layoutType,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
@@ -213,6 +220,12 @@ class FloatingWindowService : Service() {
         )
         val screenWidth = resources.displayMetrics.widthPixels
         return (screenWidth * (percent / 100f)).toInt().coerceAtLeast(1)
+    }
+
+    /** Track text cannot stretch the card past the width setting or this glance cap. */
+    private fun contentMaxWidthPx(): Int {
+        val glanceCap = (GLANCE_MAX_WIDTH_DP * resources.displayMetrics.density).toInt()
+        return overlayWidthPx().coerceAtMost(glanceCap).coerceAtLeast(1)
     }
 
     private fun applySavedPosition(
@@ -282,6 +295,7 @@ class FloatingWindowService : Service() {
             title.text = "Nothing playing"
             artist.visibility = View.GONE
         }
+        syncOverlaySize()
     }
 
     private fun updateClock() {
@@ -294,7 +308,8 @@ class FloatingWindowService : Service() {
         val lng = FloatingWindowState.lastKnownLng
         if (lat == null || lng == null) {
             weatherView?.text = ""
-            trafficView?.visibility = View.GONE
+            temperatureView?.text = ""
+            renderTraffic(null)
             return
         }
         val apiKey = preferences.tomTomApiKey
@@ -313,39 +328,71 @@ class FloatingWindowService : Service() {
                 }
                 renderTraffic(headlines)
             } else {
-                trafficView?.visibility = View.GONE
+                renderTraffic(null)
             }
         }
     }
 
     private fun renderWeather(snapshot: WeatherSnapshot?) {
-        val view = weatherView ?: return
-        view.text = if (snapshot != null) {
-            snapshot.symbol + "  " + snapshot.temperatureC + "°"
+        val icon = weatherView ?: return
+        val temperature = temperatureView ?: return
+        if (snapshot != null) {
+            icon.text = snapshot.symbol
+            temperature.text = snapshot.temperatureC.toString() + "\u00B0"
         } else {
-            ""
+            icon.text = ""
+            temperature.text = ""
         }
+        syncOverlaySize()
     }
 
     private fun renderTraffic(headlines: List<TrafficHeadline>?) {
         val view = trafficView ?: return
-        val worst = headlines
-            ?.filter { it.level != TrafficFlowLevel.CLEAR }
-            ?.maxByOrNull { it.level.ordinal }
-        if (worst == null) {
-            view.visibility = View.GONE
-            return
+        val level = when {
+            headlines == null -> null
+            headlines.isEmpty() -> TrafficFlowLevel.CLEAR
+            else -> headlines.maxBy { it.level.ordinal }.level
         }
         view.visibility = View.VISIBLE
-        view.text = worst.text
-        view.setTextColor(
-            when (worst.level) {
-                TrafficFlowLevel.HEAVY -> 0xFFEF4444.toInt()
-                TrafficFlowLevel.MODERATE -> 0xFFF59E0B.toInt()
-                TrafficFlowLevel.LIGHT -> 0xFF86C871.toInt()
-                TrafficFlowLevel.CLEAR -> 0xFFCFCFCF.toInt()
-            },
-        )
+        view.imageAlpha = if (level == null) UNAVAILABLE_TRAFFIC_ALPHA else 255
+        view.imageTintList = ColorStateList.valueOf(trafficIconColor(level))
+        view.contentDescription = trafficContentDescription(level)
+        syncOverlaySize()
+    }
+
+    /** Same palette as the home glance car: dim gray, green, yellow, orange, red. */
+    private fun trafficIconColor(level: TrafficFlowLevel?): Int = when (level) {
+        null -> 0xFFE1E1E1.toInt()
+        TrafficFlowLevel.CLEAR -> 0xFF4CAF50.toInt()
+        TrafficFlowLevel.LIGHT -> 0xFFFDD835.toInt()
+        TrafficFlowLevel.MODERATE -> 0xFFFB8C00.toInt()
+        TrafficFlowLevel.HEAVY -> 0xFFE53935.toInt()
+    }
+
+    private fun trafficContentDescription(level: TrafficFlowLevel?): String = when (level) {
+        null -> "Traffic unavailable"
+        TrafficFlowLevel.CLEAR -> "Clear traffic"
+        TrafficFlowLevel.LIGHT -> "Low traffic"
+        TrafficFlowLevel.MODERATE -> "Medium traffic"
+        TrafficFlowLevel.HEAVY -> "High traffic"
+    }
+
+    private fun syncOverlaySize() {
+        val view = overlayView ?: return
+        val wm = windowManager ?: return
+        val params = view.layoutParams as? WindowManager.LayoutParams ?: return
+        view.post {
+            val metrics = resources.displayMetrics
+            val maxX = (metrics.widthPixels - view.width).coerceAtLeast(0)
+            val maxY = (metrics.heightPixels - view.height).coerceAtLeast(0)
+            params.x = params.x.coerceIn(0, maxX)
+            params.y = params.y.coerceIn(0, maxY)
+            try {
+                wm.updateViewLayout(view, params)
+            } catch (e: Exception) {
+                Log.w(TAG, "syncOverlaySize failed: ${e.message}")
+            }
+        }
     }
 
     /**
@@ -417,6 +464,9 @@ class FloatingWindowService : Service() {
         private const val DATA_REFRESH_INTERVAL_MS = 5 * 60_000L
         private const val DEFAULT_MARGIN_PX = 24
         private const val DRAG_SLOP_PX = 12f
+        private const val GLANCE_MAX_WIDTH_DP = 220f
+        /** OnDark at 45%, matching the home glance icon when traffic is off or unknown. */
+        private const val UNAVAILABLE_TRAFFIC_ALPHA = 115
         private val CLOCK_FORMATTER = SimpleDateFormat("h:mm a", Locale.getDefault())
 
         /** True when the app currently has permission to draw a system overlay. */
