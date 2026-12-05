@@ -1,10 +1,12 @@
 package com.kyuusanq3.mixauto.ui.components
 
+import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
 import android.util.Log
+import android.widget.Toast
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Android
@@ -33,14 +35,35 @@ fun openAppInfo(context: Context, packageName: String) {
 }
 
 fun uninstallApp(context: Context, packageName: String) {
+    val packageUri = Uri.parse("package:$packageName")
+    val deleteIntent = Intent(Intent.ACTION_DELETE).apply {
+        data = packageUri
+        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    }
+    val uninstallIntent = Intent(Intent.ACTION_UNINSTALL_PACKAGE).apply {
+        data = packageUri
+        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    }
     try {
-        val intent = Intent(Intent.ACTION_UNINSTALL_PACKAGE).apply {
-            data = Uri.parse("package:$packageName")
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        context.startActivity(deleteIntent)
+    } catch (exception: ActivityNotFoundException) {
+        try {
+            context.startActivity(uninstallIntent)
+        } catch (fallbackException: Exception) {
+            Log.w(TAG, "Failed to uninstall $packageName", fallbackException)
+            Toast.makeText(
+                context,
+                "Can't uninstall this app on this device",
+                Toast.LENGTH_SHORT,
+            ).show()
         }
-        context.startActivity(intent)
     } catch (exception: Exception) {
         Log.w(TAG, "Failed to uninstall $packageName", exception)
+        Toast.makeText(
+            context,
+            "Can't uninstall this app on this device",
+            Toast.LENGTH_SHORT,
+        ).show()
     }
 }
 

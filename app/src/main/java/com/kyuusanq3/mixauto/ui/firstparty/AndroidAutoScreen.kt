@@ -108,6 +108,7 @@ fun AndroidAutoScreen(
                 title = "Android Auto",
                 onClose = onDismiss,
                 closeContentDescription = "Close Android Auto",
+                largeActions = true,
             )
             CarBodyText(
                 text = status,

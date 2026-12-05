@@ -109,6 +109,7 @@ fun PoiDetailPane(
                 title = if (poi.isDroppedPin) "Custom Pin" else "Place Details",
                 onClose = onDismiss,
                 closeContentDescription = "Close place details",
+                largeActions = true,
             )
 
             PoiDetailCardContent(

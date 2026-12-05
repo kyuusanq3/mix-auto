@@ -78,6 +78,7 @@ fun FloatingWindowScreen(
                 title = "Floating Window",
                 onClose = onDismiss,
                 closeContentDescription = "Close Floating Window",
+                largeActions = true,
             )
 
             SettingsSwitchRow(
@@ -117,7 +118,7 @@ fun FloatingWindowScreen(
                 modifier = Modifier.padding(bottom = CarDimensions.PaneGap),
             )
 
-            CarLabelText(text = "Width")
+            CarLabelText(text = "Maximum width")
             Slider(
                 value = widthPercent.toFloat(),
                 onValueChange = { raw -> onWidthPercentChange(raw.roundToInt()) },
@@ -129,7 +130,7 @@ fun FloatingWindowScreen(
                     .height(CarDimensions.MinTapTarget),
             )
             CarLabelText(
-                text = widthPercent.toString() + "% of the screen width",
+                text = "Up to " + widthPercent.toString() + "% of the screen width",
                 style = MaterialTheme.typography.labelMedium,
             )
 
