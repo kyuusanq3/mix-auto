@@ -25,6 +25,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import android.widget.Toast
 import com.kyuusanq3.mixauto.data.map.MixAutoPuckLog
 import com.kyuusanq3.mixauto.ui.components.AppUpdateSection
+import com.kyuusanq3.mixauto.ui.components.ManualUpdateSection
 import com.kyuusanq3.mixauto.ui.components.PanelHeaderRow
 import com.kyuusanq3.mixauto.ui.components.SettingsSwitchRow
 import com.kyuusanq3.mixauto.ui.components.carScrollbar
@@ -158,12 +159,22 @@ internal fun SettingsContent(
                 },
             )
 
-            AppUpdateSection(
-                state = appUpdateState,
-                onCheckForUpdate = onCheckForUpdate,
-                onDownloadUpdate = onDownloadUpdate,
-                onInstallApk = onInstallApk,
-            )
+            val updateModel: AppUpdateViewModel = viewModel()
+            if (DeveloperSettings.AUTO_APP_UPDATE) {
+                AppUpdateSection(
+                    state = appUpdateState,
+                    onCheckForUpdate = onCheckForUpdate,
+                    onDownloadUpdate = onDownloadUpdate,
+                    onInstallApk = onInstallApk,
+                )
+            } else {
+                ManualUpdateSection(
+                    state = appUpdateState,
+                    onPickApk = updateModel::importManualApk,
+                    onInstall = updateModel::installManualApk,
+                    onCancel = updateModel::clearManualUpdate,
+                )
+            }
 
             val context = LocalContext.current
             val saveLogsLauncher = rememberLauncherForActivityResult(

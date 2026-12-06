@@ -71,4 +71,12 @@ object DeveloperSettings {
      *         (< NavTtsPhrases.SEGMENT_SKIP_AHEAD_M) keep prepare as their only early cue
      */
     const val NAV_TTS_PREPARE_CUES: Boolean = false
+
+    /**
+     * true  = check GitHub Releases on cold start and prompt to download (AppUpdatePrompts)
+     * false = no launch check; Launcher Settings installs an APK the user picks
+     *         (ManualUpdateSection / ManualApkInstaller). Off for now — the build that
+     *         ships this flag is the last one older installs can still pull automatically.
+     */
+    const val AUTO_APP_UPDATE: Boolean = false
 }

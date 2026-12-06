@@ -331,16 +331,18 @@ fun DashboardScreen(
                     onVerticalDockWidthChanged = { verticalDockWidthPx = it },
                 )
             }
-            AppUpdatePrompts(
-                uiState = appUpdateState,
-                showDownloadOffer = showDownloadOffer,
-                showInstallOffer = showInstallOffer,
-                onDownloadUpdate = appUpdateViewModel::downloadUpdate,
-                onDismissDownloadOffer = appUpdateViewModel::dismissDownloadOffer,
-                onInstallApk = onInstallApk,
-                onDismissInstallOffer = appUpdateViewModel::dismissInstallOffer,
-                modifier = Modifier.zIndex(3f),
-            )
+            if (DeveloperSettings.AUTO_APP_UPDATE) {
+                AppUpdatePrompts(
+                    uiState = appUpdateState,
+                    showDownloadOffer = showDownloadOffer,
+                    showInstallOffer = showInstallOffer,
+                    onDownloadUpdate = appUpdateViewModel::downloadUpdate,
+                    onDismissDownloadOffer = appUpdateViewModel::dismissDownloadOffer,
+                    onInstallApk = onInstallApk,
+                    onDismissInstallOffer = appUpdateViewModel::dismissInstallOffer,
+                    modifier = Modifier.zIndex(3f),
+                )
+            }
         }
     }
 }

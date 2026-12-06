@@ -97,6 +97,14 @@
                 android:value="Shows a Mix Auto glance overlay while the user is in another navigation app that they launched from the Mix Auto shortcut dock." />
         </service>
 
+        <receiver
+            android:name=".update.ManualUpdateReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
+
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"

@@ -62,6 +62,7 @@ import com.kyuusanq3.mixauto.ui.onboarding.OnboardingStep
 import com.kyuusanq3.mixauto.ui.onboarding.OnboardingWizard
 import com.kyuusanq3.mixauto.ui.onboarding.pendingOnboardingSteps
 import com.kyuusanq3.mixauto.ui.settings.AppUpdateViewModel
+import com.kyuusanq3.mixauto.ui.settings.DeveloperSettings
 import com.kyuusanq3.mixauto.ui.settings.LauncherPreferences
 import com.kyuusanq3.mixauto.ui.settings.LauncherViewModel
 import com.kyuusanq3.mixauto.ui.settings.MapDataViewModel
@@ -290,7 +291,9 @@ class MainActivity : ComponentActivity() {
                                 showOnboarding = false
                                 requestLocationPermissionIfNeeded()
                                 refreshMediaSessionsAndBootAudio()
-                                appUpdateViewModel.checkForUpdate(autoPrompt = true)
+                                if (DeveloperSettings.AUTO_APP_UPDATE) {
+                                    appUpdateViewModel.checkForUpdate(autoPrompt = true)
+                                }
                             },
                         )
                     }
@@ -361,7 +364,9 @@ class MainActivity : ComponentActivity() {
             }
         }
         StartupTrace.mark("setContent done")
-        if (!shouldShowOnboarding && savedInstanceState == null) {
+        if (!shouldShowOnboarding && savedInstanceState == null &&
+            DeveloperSettings.AUTO_APP_UPDATE
+        ) {
             appUpdateViewModel.checkForUpdate(autoPrompt = true)
         }
         if (!shouldShowOnboarding) {
