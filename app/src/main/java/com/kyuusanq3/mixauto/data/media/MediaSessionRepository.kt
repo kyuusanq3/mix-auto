@@ -98,24 +98,23 @@ class MediaSessionRepository(context: Context) {
     }
 
     fun ensureDefaultPlayerIfNeeded(
-        defaultPackage: String?,
+        @Suppress("UNUSED_PARAMETER") defaultPackage: String?,
         @Suppress("UNUSED_PARAMETER") fallbackResumeLink: String? = null,
         resumeOnStartupEnabled: Boolean = true,
     ) {
         if (!resumeOnStartupEnabled) return
         if (hasAttemptedBootLaunch) return
-        if (_state.value.hasActiveSession) return
-
-        val trimmedDefault = defaultPackage?.takeIf { it.isNotBlank() } ?: return
         hasAttemptedBootLaunch = true
+        if (_state.value.isPlaying) return
 
-        Log.i(TAG, "Waking default audio app on boot: $trimmedDefault")
-        BackgroundAudioLauncher.wakeWithForegroundFallback(appContext, trimmedDefault)
+        Log.i(TAG, "Dispatching media next on boot")
+        BackgroundAudioLauncher.dispatchNextMediaKey(appContext)
         for (delayMs in BOOT_REFRESH_DELAYS_MS) {
             scope.launch {
                 delay(delayMs)
-                if (!_state.value.hasActiveSession) {
-                    refreshSessions()
+                refreshSessions()
+                if (!_state.value.isPlaying) {
+                    BackgroundAudioLauncher.dispatchNextMediaKey(appContext)
                 }
             }
         }
@@ -278,15 +277,9 @@ class MediaSessionRepository(context: Context) {
 
     private fun maybeAutoPlay(controller: MediaController?) {
         if (hasAutoPlayed || controller == null) return
-        if (controller.metadata == null) return
-        val playbackState = controller.playbackState
-        if (playbackState?.state == PlaybackState.STATE_PLAYING) {
+        if (controller.playbackState?.state == PlaybackState.STATE_PLAYING) {
             hasAutoPlayed = true
-            return
         }
-        hasAutoPlayed = true
-        Log.i(TAG, "Auto-playing paused media session on launch")
-        controller.transportControls.play()
     }
 
     private fun detachController() {

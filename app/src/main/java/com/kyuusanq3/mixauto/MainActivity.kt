@@ -463,8 +463,9 @@ class MainActivity : ComponentActivity() {
         repository.refreshSessions()
         if (!::launcherViewModel.isInitialized) return
         if (bootAudioJob?.isActive == true) return
-        // Waking the default player can foreground it and bounce back to Mix Auto, which
-        // pauses/resumes the MapView — wait until style load + first GPS snap are done.
+        // The Next key is cheap, but it still waits out style load and the first GPS snap
+        // so boot work does not race the map. If the user has already left, the next
+        // resume sends it instead.
         bootAudioJob = lifecycleScope.launch {
             StartupTrace.awaitMapSettled(BOOT_AUDIO_MAX_WAIT_MS)
             // User left while waiting: retry on the next onResume instead of pulling them back.

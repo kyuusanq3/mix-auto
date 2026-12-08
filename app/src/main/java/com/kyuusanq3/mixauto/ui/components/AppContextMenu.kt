@@ -1,12 +1,10 @@
 package com.kyuusanq3.mixauto.ui.components
 
-import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
 import android.util.Log
-import android.widget.Toast
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Android
@@ -35,35 +33,22 @@ fun openAppInfo(context: Context, packageName: String) {
 }
 
 fun uninstallApp(context: Context, packageName: String) {
-    val packageUri = Uri.parse("package:$packageName")
-    val deleteIntent = Intent(Intent.ACTION_DELETE).apply {
-        data = packageUri
-        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-    }
-    val uninstallIntent = Intent(Intent.ACTION_UNINSTALL_PACKAGE).apply {
-        data = packageUri
-        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-    }
-    try {
-        context.startActivity(deleteIntent)
-    } catch (exception: ActivityNotFoundException) {
-        try {
-            context.startActivity(uninstallIntent)
-        } catch (fallbackException: Exception) {
-            Log.w(TAG, "Failed to uninstall $packageName", fallbackException)
-            Toast.makeText(
-                context,
-                "Can't uninstall this app on this device",
-                Toast.LENGTH_SHORT,
-            ).show()
+    val activity = context.findActivity()
+    val launch = {
+        val host = activity ?: context
+        val intent = Intent(host, UninstallLaunchActivity::class.java).apply {
+            putExtra(UninstallLaunchActivity.EXTRA_PACKAGE_NAME, packageName)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
-    } catch (exception: Exception) {
-        Log.w(TAG, "Failed to uninstall $packageName", exception)
-        Toast.makeText(
-            context,
-            "Can't uninstall this app on this device",
-            Toast.LENGTH_SHORT,
-        ).show()
+        host.startActivity(intent)
+    }
+    val decor = activity?.window?.decorView
+    if (decor != null) {
+        // Wait until the dropdown popup is gone. Dismissing it in the same
+        // frame cancels the system uninstall dialog.
+        decor.post { launch() }
+    } else {
+        launch()
     }
 }
 

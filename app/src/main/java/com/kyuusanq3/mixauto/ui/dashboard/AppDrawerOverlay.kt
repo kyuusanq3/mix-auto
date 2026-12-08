@@ -6,7 +6,7 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -333,14 +333,13 @@ private fun AppDrawerSquareFace(
             .padding(CarDimensions.PaneGap),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Box(
+        BoxWithConstraints(
             modifier = Modifier
                 .weight(1f)
-                .aspectRatio(1f)
                 .fillMaxWidth(),
             contentAlignment = Alignment.Center,
         ) {
-            icon(CarDimensions.AppIconSize)
+            icon(minOf(maxWidth, maxHeight))
         }
         if (labelSizeSp > 0) {
             CarLabelText(
