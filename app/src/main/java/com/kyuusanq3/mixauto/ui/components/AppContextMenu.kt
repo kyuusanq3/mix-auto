@@ -10,12 +10,14 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Android
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.StayCurrentPortrait
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.unit.DpOffset
+import com.kyuusanq3.mixauto.BuildConfig
 import com.kyuusanq3.mixauto.ui.theme.CarLabelText
 
 private const val TAG = "AppContextMenu"
@@ -60,6 +62,7 @@ fun AppContextDropdownMenu(
     isPinnedToDock: Boolean,
     canAddToDock: Boolean,
     onToggleDockPin: () -> Unit,
+    onRequestEmbedForm: () -> Unit = {},
     offset: DpOffset = DpOffset.Zero,
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
@@ -85,9 +88,29 @@ fun AppContextDropdownMenu(
             enabled = isPinnedToDock || canAddToDock,
             onClick = {
                 onDismissRequest()
-                onToggleDockPin()
+                if (!isPinnedToDock && BuildConfig.HEADUNIT_SYSTEM) {
+                    onRequestEmbedForm()
+                } else {
+                    onToggleDockPin()
+                }
             },
         )
+        if (isPinnedToDock && BuildConfig.HEADUNIT_SYSTEM) {
+            DropdownMenuItem(
+                text = { CarLabelText("Embed window") },
+                leadingIcon = {
+                    Icon(
+                        imageVector = Icons.Filled.StayCurrentPortrait,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                    )
+                },
+                onClick = {
+                    onDismissRequest()
+                    onRequestEmbedForm()
+                },
+            )
+        }
         DropdownMenuItem(
             text = { CarLabelText("App Info") },
             leadingIcon = {

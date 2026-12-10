@@ -11,10 +11,8 @@ import android.net.Uri
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
-import android.graphics.Matrix
 import android.util.Log
 import android.view.Display
-import android.view.InputDevice
 import android.view.MotionEvent
 import android.view.Surface
 import java.lang.reflect.Method
@@ -60,7 +58,6 @@ class EmbeddedMapDisplay(
     private val resizeRunnable = Runnable { applyPendingResize() }
     private val verifyRunnable = Runnable { verifyLaunchedTask() }
     private var launchVerifyAttempts = 0
-    private val touchScaleMatrix = Matrix()
     private val inputManager: InputManager? by lazy {
         appContext.getSystemService(InputManager::class.java)
     }
@@ -382,25 +379,34 @@ class EmbeddedMapDisplay(
         return launchPackage(pkg, destinationUri = "google.navigation:q=$lat,$lng")
     }
 
-    /** Forward a pane-local [MotionEvent] into the virtual display. */
+    /**
+     * Forward a pane-local [MotionEvent] into the virtual display.
+     * Does not mutate [event]; the view system still owns it.
+     */
     fun injectMotionEvent(event: MotionEvent): Boolean {
         val vd = virtualDisplay ?: return false
         val setDisplayId = setDisplayIdMethod ?: return false
         val inject = injectInputEventMethod ?: return false
         val input = inputManager ?: return false
+        val displayEvent = EmbeddedTouchMapping.copyDisplayEvent(
+            event = event,
+            paneWidthPx = paneWidthPx,
+            paneHeightPx = paneHeightPx,
+            displayWidthPx = widthPx,
+            displayHeightPx = heightPx,
+        ) ?: return false
         return try {
-            // Pin the event to the embedded touchscreen on the virtual display so the input
-            // dispatcher routes the whole gesture there without flipping window focus back
-            // to the host activity on the default display.
-            event.source = InputDevice.SOURCE_TOUCHSCREEN
-            scaleTouchToDisplay(event)
-            setDisplayId.invoke(event, vd.display.displayId)
+            // Samples are already virtual-display pixels. Pin the display so hit testing
+            // uses this display's origin, not the host screen.
+            setDisplayId.invoke(displayEvent, vd.display.displayId)
             // INJECT_INPUT_EVENT_MODE_ASYNC = 0. Move events arrive every frame; the Method
             // lookups are cached so this stays off the class-lookup path.
-            inject.invoke(input, event, INJECT_INPUT_EVENT_MODE_ASYNC) as Boolean
+            inject.invoke(input, displayEvent, INJECT_INPUT_EVENT_MODE_ASYNC) as Boolean
         } catch (t: Throwable) {
             Log.w(TAG, "injectMotionEvent failed — missing INJECT_EVENTS?", t)
             false
+        } finally {
+            displayEvent.recycle()
         }
     }
 
@@ -416,22 +422,6 @@ class EmbeddedMapDisplay(
         if (!packageName.isNullOrBlank()) {
             finishEscapedTasks(packageName)
         }
-    }
-
-    /**
-     * Pane touches are in on-screen pixels. The virtual display is the scaled buffer, so
-     * map the event (including historical points) into that smaller space.
-     */
-    private fun scaleTouchToDisplay(event: MotionEvent) {
-        val paneW = paneWidthPx
-        val paneH = paneHeightPx
-        if (paneW <= 0 || paneH <= 0) return
-        if (widthPx == paneW && heightPx == paneH) return
-        touchScaleMatrix.setScale(
-            widthPx.toFloat() / paneW.toFloat(),
-            heightPx.toFloat() / paneH.toFloat(),
-        )
-        event.transform(touchScaleMatrix)
     }
 
     private fun releaseDisplay() {

@@ -45,6 +45,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.sp
 import com.kyuusanq3.mixauto.data.apps.LaunchableAppEntry
 import com.kyuusanq3.mixauto.ui.components.AppContextDropdownMenu
+import com.kyuusanq3.mixauto.ui.components.EmbedOrientationDialog
 import com.kyuusanq3.mixauto.ui.components.PanelHeaderIconButton
 import com.kyuusanq3.mixauto.ui.components.PanelHeaderRow
 import com.kyuusanq3.mixauto.ui.components.rememberAppIcon
@@ -249,7 +250,10 @@ internal fun AppDrawerItem(
 ) {
     val icon = rememberAppIcon(app.packageName)
     var showMenu by remember { mutableStateOf(false) }
+    var showEmbedForm by remember { mutableStateOf(false) }
+    var embedConfirmLabel by remember { mutableStateOf("Add shortcut") }
     val currentToggleDockPin by rememberUpdatedState(onToggleDockPin)
+    val pinnedState by rememberUpdatedState(isPinnedToDock)
 
     AppDrawerSquareCard(
         modifier = modifier,
@@ -264,6 +268,10 @@ internal fun AppDrawerItem(
                     isPinnedToDock = isPinnedToDock,
                     canAddToDock = canAddToDock,
                     onToggleDockPin = currentToggleDockPin,
+                    onRequestEmbedForm = {
+                        embedConfirmLabel = if (pinnedState) "Save" else "Add shortcut"
+                        showEmbedForm = true
+                    },
                 )
             }
         },
@@ -288,6 +296,13 @@ internal fun AppDrawerItem(
                     )
                 }
             },
+        )
+    }
+    if (showEmbedForm) {
+        EmbedOrientationDialog(
+            packageName = app.packageName,
+            confirmLabel = embedConfirmLabel,
+            onDismiss = { showEmbedForm = false },
         )
     }
 }

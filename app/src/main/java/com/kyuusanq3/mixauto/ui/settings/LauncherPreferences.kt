@@ -279,6 +279,22 @@ class LauncherPreferences(context: Context) {
             prefs.edit().putString(KEY_EMBEDDED_PANE_PACKAGE, value).apply()
         }
 
+    /** Package to embed-window mode (`dynamic`, `portrait`, `landscape`). Missing means dynamic. */
+    var embedPaneOrientations: Map<String, String>
+        get() {
+            val json = prefs.getString(KEY_EMBED_PANE_ORIENTATIONS, null) ?: return emptyMap()
+            return parseEmbedOrientations(json)
+        }
+        set(value) {
+            val obj = JSONObject()
+            value.forEach { (packageName, mode) ->
+                if (packageName.isNotBlank() && mode.isNotBlank()) {
+                    obj.put(packageName, mode)
+                }
+            }
+            prefs.edit().putString(KEY_EMBED_PANE_ORIENTATIONS, obj.toString()).apply()
+        }
+
     var albumArtMode: String
         get() = prefs.getString(KEY_ALBUM_ART_MODE, DEFAULT_ALBUM_ART_MODE) ?: DEFAULT_ALBUM_ART_MODE
         set(value) {
@@ -457,6 +473,7 @@ class LauncherPreferences(context: Context) {
         private const val KEY_RESUME_AUDIO_ON_STARTUP = "resume_audio_on_startup"
         private const val KEY_DOCK_PINNED_PACKAGES = "dock_pinned_packages"
         private const val KEY_EMBEDDED_PANE_PACKAGE = "embedded_pane_package"
+        private const val KEY_EMBED_PANE_ORIENTATIONS = "embed_pane_orientations"
         private const val KEY_ALBUM_ART_MODE = "album_art_mode"
         private const val KEY_AUDIO_METER_STYLE = "audio_meter_style"
         private const val KEY_SHOW_STATUS_STRIP = "show_status_strip"
@@ -528,6 +545,24 @@ class LauncherPreferences(context: Context) {
                 put("category", place.category)
                 put("isDroppedPin", place.isDroppedPin)
             }
+
+        private fun parseEmbedOrientations(json: String): Map<String, String> {
+            return try {
+                val obj = JSONObject(json)
+                buildMap {
+                    val keys = obj.keys()
+                    while (keys.hasNext()) {
+                        val packageName = keys.next().trim()
+                        val mode = obj.optString(packageName, "").trim()
+                        if (packageName.isNotEmpty() && mode.isNotEmpty()) {
+                            put(packageName, mode)
+                        }
+                    }
+                }
+            } catch (_: Exception) {
+                emptyMap()
+            }
+        }
 
         private fun parsePackageListJson(json: String): List<String> {
             return try {

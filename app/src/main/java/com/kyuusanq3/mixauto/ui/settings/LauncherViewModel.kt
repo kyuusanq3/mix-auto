@@ -15,6 +15,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.kyuusanq3.mixauto.BuildConfig
 import com.kyuusanq3.mixauto.data.apps.LaunchableAppEntry
+import com.kyuusanq3.mixauto.data.map.EmbedPaneOrientation
 import com.kyuusanq3.mixauto.data.apps.LaunchableAppsRepository
 import com.kyuusanq3.mixauto.domain.map.SearchResultPlace
 import com.kyuusanq3.mixauto.ui.components.canLaunchApp
@@ -89,9 +90,27 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     var dockPinnedPackages by mutableStateOf(loadValidatedDockPinnedPackages())
         private set
 
+    var embedPaneOrientations by mutableStateOf(preferences.embedPaneOrientations)
+        private set
+
+    fun embedOrientation(packageName: String): EmbedPaneOrientation {
+        return EmbedPaneOrientation.fromStorage(embedPaneOrientations[packageName])
+    }
+
+    fun pinShortcutWithOrientation(packageName: String, orientation: EmbedPaneOrientation) {
+        if (packageName.isBlank() || packageName == BuildConfig.APPLICATION_ID) return
+        if (packageName !in dockPinnedPackages) {
+            if (dockPinnedPackages.size >= LauncherPreferences.MAX_DOCK_PINNED_APPS) return
+            dockPinnedPackages = dockPinnedPackages + packageName
+            preferences.dockPinnedPackages = dockPinnedPackages
+        }
+        writeEmbedOrientation(packageName, orientation)
+    }
+
     /**
-     * Shortcut package painted in the map pane. Saved so the next boot can show it again.
-     * Null means the built-in map. A second tap on the same shortcut clears it.
+     * Package painted in the map pane. Saved so the next boot can show it again.
+     * Null means the built-in map. Shortcut taps and the album-art tap both set this.
+     * A second tap on the same package clears it. A pinned match lights that shortcut.
      */
     var embeddedPanePackage by mutableStateOf(restoreEmbeddedPanePackage())
         private set
@@ -101,6 +120,12 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             updateEmbeddedPanePackage(null)
             return
         }
+        toggleEmbeddedPanePackage(packageName)
+    }
+
+    /** Album-art open. The package does not have to be on the shortcut bar. */
+    fun toggleEmbeddedPanePackage(packageName: String) {
+        if (packageName.isBlank()) return
         val next = if (embeddedPanePackage == packageName) null else packageName
         updateEmbeddedPanePackage(next)
     }
@@ -108,10 +133,6 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     private fun restoreEmbeddedPanePackage(): String? {
         val saved = preferences.embeddedPanePackage.trim()
         if (saved.isBlank()) return null
-        if (saved !in dockPinnedPackages) {
-            preferences.embeddedPanePackage = ""
-            return null
-        }
         return saved
     }
 
@@ -540,10 +561,33 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             return
         }
         preferences.dockPinnedPackages = dockPinnedPackages
-        val panePackage = embeddedPanePackage
-        if (panePackage != null && panePackage !in dockPinnedPackages) {
-            updateEmbeddedPanePackage(null)
+        // Unpinning the app that is in the pane returns to the built-in map.
+        // An album-art app that was never pinned stays put when some other shortcut changes.
+        if (packageName !in dockPinnedPackages) {
+            clearEmbedOrientation(packageName)
+            if (embeddedPanePackage == packageName) {
+                updateEmbeddedPanePackage(null)
+            }
         }
+    }
+
+    private fun writeEmbedOrientation(packageName: String, orientation: EmbedPaneOrientation) {
+        val next = embedPaneOrientations.toMutableMap()
+        if (orientation == EmbedPaneOrientation.DYNAMIC) {
+            next.remove(packageName)
+        } else {
+            next[packageName] = orientation.storageValue()
+        }
+        embedPaneOrientations = next
+        preferences.embedPaneOrientations = next
+    }
+
+    private fun clearEmbedOrientation(packageName: String) {
+        if (packageName !in embedPaneOrientations) return
+        val next = embedPaneOrientations.toMutableMap()
+        next.remove(packageName)
+        embedPaneOrientations = next
+        preferences.embedPaneOrientations = next
     }
 
     fun addRecentDestination(place: SearchResultPlace) {

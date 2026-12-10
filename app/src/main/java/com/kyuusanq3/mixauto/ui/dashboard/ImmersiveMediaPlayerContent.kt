@@ -1,10 +1,12 @@
 package com.kyuusanq3.mixauto.ui.dashboard
 
+import android.content.Context
 import android.content.Intent
 import android.provider.Settings
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -22,6 +24,7 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material.icons.outlined.FavoriteBorder
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ElevatedCard
@@ -40,9 +43,11 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.kyuusanq3.mixauto.BuildConfig
 import com.kyuusanq3.mixauto.domain.media.MediaPlaybackState
 import com.kyuusanq3.mixauto.ui.components.AudioPlayerListContent
 import com.kyuusanq3.mixauto.ui.components.PanelHeaderIconButton
+import com.kyuusanq3.mixauto.ui.components.canLaunchApp
 import com.kyuusanq3.mixauto.ui.components.launchAppByPackage
 import com.kyuusanq3.mixauto.ui.settings.LauncherViewModel
 import com.kyuusanq3.mixauto.ui.theme.CarBodyText
@@ -50,6 +55,7 @@ import com.kyuusanq3.mixauto.ui.theme.CarDimensions
 import com.kyuusanq3.mixauto.ui.theme.CarHeadlineText
 import com.kyuusanq3.mixauto.ui.theme.CarLabelText
 import com.kyuusanq3.mixauto.ui.theme.DarkSurface
+import com.kyuusanq3.mixauto.ui.theme.ElectricCyan
 
 private val ImmersiveSwipeThreshold = 40.dp
 private val ImmersiveVisualizerHeight = 112.dp
@@ -88,6 +94,10 @@ fun ImmersiveMediaPlayerContent(
     val hasActiveSessionState = rememberUpdatedState(mediaState.hasActiveSession)
     val sourcePackageState = rememberUpdatedState(mediaState.sourcePackage)
     val onOpenAudioSettingsState = rememberUpdatedState(onOpenAudioSettings)
+    val playbackPackage = playbackPackageForPane(mediaState, defaultAudioPackage)
+    val playerPaneActive = BuildConfig.HEADUNIT_SYSTEM &&
+        playbackPackage.isNotBlank() &&
+        launcherViewModel.embeddedPanePackage == playbackPackage
     val fallbackResumeLink = launcherViewModel.audioFallbackResumeLink.takeIf { it.isNotBlank() }
     val showIdleLinkFallback = !mediaState.hasActiveSession && fallbackResumeLink != null
     val showIdleDefaultPlayerFallback = !mediaState.hasActiveSession &&
@@ -168,10 +178,11 @@ fun ImmersiveMediaPlayerContent(
                         hasActiveSession = { hasActiveSessionState.value },
                         supportsLike = { supportsLikeState.value },
                         onOpenApp = {
-                            val sourcePackage = sourcePackageState.value
-                            if (sourcePackage.isNotBlank()) {
-                                launchAppByPackage(context, sourcePackage)
-                            }
+                            openAlbumArtApp(
+                                context = context,
+                                packageName = sourcePackageState.value,
+                                launcherViewModel = launcherViewModel,
+                            )
                         },
                         onPlayPause = { onPlayPauseState.value() },
                         onSkipPrevious = { onSkipPreviousState.value() },
@@ -192,7 +203,13 @@ fun ImmersiveMediaPlayerContent(
                         onLongClick = onOpenAudioSettings,
                     )
                     showIdleDefaultPlayerFallback -> Modifier.combinedClickable(
-                        onClick = { launchAppByPackage(context, defaultAudioPackage) },
+                        onClick = {
+                            openAlbumArtApp(
+                                context = context,
+                                packageName = defaultAudioPackage,
+                                launcherViewModel = launcherViewModel,
+                            )
+                        },
                         onLongClick = onOpenAudioSettings,
                     )
                     else -> gestureModifier
@@ -370,6 +387,41 @@ fun ImmersiveMediaPlayerContent(
                     modifier = Modifier.align(Alignment.TopEnd),
                 )
             }
+            if (playerPaneActive) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .border(PlayerPaneBorderWidth, ElectricCyan, PlayerPaneBorderShape),
+                )
+            }
         }
     }
 }
+
+private fun playbackPackageForPane(
+    mediaState: MediaPlaybackState,
+    defaultAudioPackage: String,
+): String {
+    val source = mediaState.sourcePackage.trim()
+    if (mediaState.hasActiveSession && source.isNotBlank()) return source
+    return defaultAudioPackage.trim()
+}
+
+private fun openAlbumArtApp(
+    context: Context,
+    packageName: String,
+    launcherViewModel: LauncherViewModel,
+) {
+    if (packageName.isBlank()) return
+    if (!BuildConfig.HEADUNIT_SYSTEM) {
+        launchAppByPackage(context, packageName)
+        return
+    }
+    val alreadyShowing = launcherViewModel.embeddedPanePackage == packageName
+    if (alreadyShowing || canLaunchApp(context, packageName)) {
+        launcherViewModel.toggleEmbeddedPanePackage(packageName)
+    }
+}
+
+private val PlayerPaneBorderWidth = 4.dp
+private val PlayerPaneBorderShape = RoundedCornerShape(12.dp)

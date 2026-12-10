@@ -32,6 +32,7 @@ import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import com.kyuusanq3.mixauto.BuildConfig
 import com.kyuusanq3.mixauto.ui.components.AppContextDropdownMenu
+import com.kyuusanq3.mixauto.ui.components.EmbedOrientationDialog
 import com.kyuusanq3.mixauto.ui.components.launchAppByPackage
 import com.kyuusanq3.mixauto.ui.components.rememberAppIcon
 import com.kyuusanq3.mixauto.ui.theme.CarDimensions
@@ -186,6 +187,7 @@ private fun PinnedDockAppItem(
 ) {
     val context = LocalContext.current
     var showMenu by remember { mutableStateOf(false) }
+    var showEmbedForm by remember { mutableStateOf(false) }
     val appIcon = rememberAppIcon(packageName)
     val menuUpOffset = -(tapTarget + DOCK_APP_MENU_ESTIMATED_HEIGHT)
     val dropdownOffset = when {
@@ -243,7 +245,15 @@ private fun PinnedDockAppItem(
             isPinnedToDock = isPinnedToDock,
             canAddToDock = canAddToDock,
             onToggleDockPin = onToggleDockPin,
+            onRequestEmbedForm = { showEmbedForm = true },
             offset = dropdownOffset,
+        )
+    }
+    if (showEmbedForm) {
+        EmbedOrientationDialog(
+            packageName = packageName,
+            confirmLabel = "Save",
+            onDismiss = { showEmbedForm = false },
         )
     }
 }

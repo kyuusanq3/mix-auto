@@ -8,6 +8,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -18,11 +19,17 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.kyuusanq3.mixauto.data.map.EmbedPaneLayout
 import com.kyuusanq3.mixauto.data.map.EmbeddedMapDisplay
 import com.kyuusanq3.mixauto.data.map.EmbeddedMapHost
 import com.kyuusanq3.mixauto.domain.map.CarMapEngine
+import com.kyuusanq3.mixauto.ui.settings.LauncherViewModel
 import com.kyuusanq3.mixauto.ui.theme.CarBodyText
 import com.kyuusanq3.mixauto.ui.theme.CarDimensions
 import com.kyuusanq3.mixauto.ui.theme.OledBlack
@@ -51,6 +58,11 @@ fun EmbeddedMapFrame(
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
+    val density = LocalDensity.current
+    val launcherViewModel: LauncherViewModel = viewModel()
+    val orientation = launcherViewModel.embedOrientation(targetPackage)
+    var paneSize by remember { mutableStateOf(IntSize.Zero) }
+    val contentSize = EmbedPaneLayout.contentSize(paneSize.width, paneSize.height, orientation)
     val display = remember { EmbeddedMapDisplay(context.applicationContext) }
     var statusMessage by remember { mutableStateOf<String?>(null) }
     var surfaceReady by remember { mutableStateOf(false) }
@@ -92,8 +104,11 @@ fun EmbeddedMapFrame(
                     CarDimensions.PaneGap
                 },
             )
-            .background(OledBlack),
+            .background(OledBlack)
+            .onSizeChanged { paneSize = it },
+        contentAlignment = Alignment.Center,
     ) {
+        if (contentSize.first > 0 && contentSize.second > 0) {
         AndroidView(
             factory = { ctx ->
                 SurfaceView(ctx).apply {
@@ -154,17 +169,20 @@ fun EmbeddedMapFrame(
                             display.detachSurface()
                         }
                     })
-                    setOnTouchListener { _, event ->
-                        // Forward a copy so the SurfaceView's own recycling does not invalidate
-                        // the event after we hand it to InputManager.
-                        val copy = MotionEvent.obtain(event)
-                        val injected = display.injectMotionEvent(copy)
-                        copy.recycle()
-                        injected
+                    setOnTouchListener { touched, event ->
+                        // A batched MOVE turns a tap into a drag. Maps then cancels the
+                        // click on Search, Home, a result row, and Start, while the map
+                        // surface still pans.
+                        if (event.actionMasked == MotionEvent.ACTION_DOWN) {
+                            touched.requestUnbufferedDispatch(event)
+                        }
+                        display.injectMotionEvent(event)
                     }
                 }
             },
-            modifier = Modifier.fillMaxSize(),
+            modifier = with(density) {
+                Modifier.size(contentSize.first.toDp(), contentSize.second.toDp())
+            },
             update = { view ->
                 if (view.width <= 0 || view.height <= 0) return@AndroidView
                 val (scaledW, scaledH) = EmbeddedMapDisplay.scaledSize(view.width, view.height)
@@ -176,6 +194,7 @@ fun EmbeddedMapFrame(
                 }
             },
         )
+        }
 
         var isNightActive by remember {
             mutableStateOf(isNightModeActive(nightModeEnabled, nightModeAuto))
