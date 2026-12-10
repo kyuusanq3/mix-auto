@@ -24,7 +24,6 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import android.net.Uri
 import android.widget.Toast
-import com.kyuusanq3.mixauto.BuildConfig
 import com.kyuusanq3.mixauto.data.map.MixAutoPuckLog
 import com.kyuusanq3.mixauto.ui.components.AppUpdateSection
 import com.kyuusanq3.mixauto.ui.components.ManualUpdateSection
@@ -164,19 +163,19 @@ internal fun SettingsContent(
                 },
             )
 
-            if (BuildConfig.HEADUNIT_SYSTEM) {
-                ManualUpdateSection(
-                    state = appUpdateState,
-                    onPickApk = onPickUpdateApk,
-                    onInstall = onInstallManualApk,
-                    onCancel = onCancelManualUpdate,
-                )
-            } else {
+            if (DeveloperSettings.AUTO_APP_UPDATE) {
                 AppUpdateSection(
                     state = appUpdateState,
                     onCheckForUpdate = onCheckForUpdate,
                     onDownloadUpdate = onDownloadUpdate,
                     onInstallApk = onInstallApk,
+                )
+            } else {
+                ManualUpdateSection(
+                    state = appUpdateState,
+                    onPickApk = onPickUpdateApk,
+                    onInstall = onInstallManualApk,
+                    onCancel = onCancelManualUpdate,
                 )
             }
 

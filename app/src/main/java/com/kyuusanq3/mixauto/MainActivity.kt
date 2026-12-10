@@ -62,6 +62,7 @@ import com.kyuusanq3.mixauto.ui.onboarding.OnboardingStep
 import com.kyuusanq3.mixauto.ui.onboarding.OnboardingWizard
 import com.kyuusanq3.mixauto.ui.onboarding.pendingOnboardingSteps
 import com.kyuusanq3.mixauto.ui.settings.AppUpdateViewModel
+import com.kyuusanq3.mixauto.ui.settings.DeveloperSettings
 import com.kyuusanq3.mixauto.ui.settings.LauncherPreferences
 import com.kyuusanq3.mixauto.ui.settings.LauncherViewModel
 import com.kyuusanq3.mixauto.ui.settings.MapDataViewModel
@@ -290,7 +291,7 @@ class MainActivity : ComponentActivity() {
                                 showOnboarding = false
                                 requestLocationPermissionIfNeeded()
                                 refreshMediaSessionsAndBootAudio()
-                                if (!BuildConfig.HEADUNIT_SYSTEM) {
+                                if (DeveloperSettings.AUTO_APP_UPDATE) {
                                     appUpdateViewModel.checkForUpdate(autoPrompt = true)
                                 }
                             },
@@ -363,7 +364,9 @@ class MainActivity : ComponentActivity() {
             }
         }
         StartupTrace.mark("setContent done")
-        if (!shouldShowOnboarding && savedInstanceState == null && !BuildConfig.HEADUNIT_SYSTEM) {
+        if (!shouldShowOnboarding && savedInstanceState == null &&
+            DeveloperSettings.AUTO_APP_UPDATE
+        ) {
             appUpdateViewModel.checkForUpdate(autoPrompt = true)
         }
         if (!shouldShowOnboarding) {
@@ -460,8 +463,9 @@ class MainActivity : ComponentActivity() {
         repository.refreshSessions()
         if (!::launcherViewModel.isInitialized) return
         if (bootAudioJob?.isActive == true) return
-        // Waking the default player can foreground it and bounce back to Mix Auto, which
-        // pauses/resumes the MapView — wait until style load + first GPS snap are done.
+        // The Next key is cheap, but it still waits out style load and the first GPS snap
+        // so boot work does not race the map. If the user has already left, the next
+        // resume sends it instead.
         bootAudioJob = lifecycleScope.launch {
             StartupTrace.awaitMapSettled(BOOT_AUDIO_MAX_WAIT_MS)
             // User left while waiting: retry on the next onResume instead of pulling them back.

@@ -20,7 +20,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.zIndex
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.kyuusanq3.mixauto.BuildConfig
 import com.kyuusanq3.mixauto.data.apps.LaunchableAppEntry
 import com.kyuusanq3.mixauto.domain.map.CarMapEngine
 import com.kyuusanq3.mixauto.domain.map.SearchResultPlace
@@ -342,7 +341,7 @@ fun DashboardScreen(
                     onVerticalDockWidthChanged = { verticalDockWidthPx = it },
                 )
             }
-            if (!BuildConfig.HEADUNIT_SYSTEM) {
+            if (DeveloperSettings.AUTO_APP_UPDATE) {
                 AppUpdatePrompts(
                     uiState = appUpdateState,
                     showDownloadOffer = showDownloadOffer,

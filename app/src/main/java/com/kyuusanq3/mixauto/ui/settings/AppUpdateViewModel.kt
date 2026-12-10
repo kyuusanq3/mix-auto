@@ -1,7 +1,11 @@
 package com.kyuusanq3.mixauto.ui.settings
 
 import android.app.Application
+import android.content.ActivityNotFoundException
+import android.content.Intent
 import android.net.Uri
+import android.os.Build
+import android.provider.Settings
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.kyuusanq3.mixauto.data.map.EmbeddedMapHost
@@ -63,7 +67,9 @@ class AppUpdateViewModel(application: Application) : AndroidViewModel(applicatio
         if (autoPrompt && bootAutoCheckDone) return
 
         if (_uiState.value is AppUpdateState.Checking ||
-            _uiState.value is AppUpdateState.Downloading
+            _uiState.value is AppUpdateState.Downloading ||
+            _uiState.value is AppUpdateState.Importing ||
+            _uiState.value is AppUpdateState.Installing
         ) {
             return
         }
@@ -184,6 +190,7 @@ class AppUpdateViewModel(application: Application) : AndroidViewModel(applicatio
 
     fun installManualApk() {
         val ready = _uiState.value as? AppUpdateState.ManualReady ?: return
+        if (!ensureCanInstallPackages()) return
         _uiState.value = AppUpdateState.Installing
         // Drop the embedded display on the main thread before the session copy.
         EmbeddedMapHost.active?.release()
@@ -204,5 +211,23 @@ class AppUpdateViewModel(application: Application) : AndroidViewModel(applicatio
         val ready = _uiState.value as? AppUpdateState.ManualReady
         _uiState.value = AppUpdateState.Idle
         ready?.apkFile?.delete()
+    }
+
+    /** Opens the unknown-sources screen and leaves [AppUpdateState.ManualReady] in place. */
+    private fun ensureCanInstallPackages(): Boolean {
+        val app = getApplication<Application>()
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return true
+        if (app.packageManager.canRequestPackageInstalls()) return true
+        try {
+            app.startActivity(
+                Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES).apply {
+                    data = Uri.parse("package:" + app.packageName)
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                },
+            )
+        } catch (_: ActivityNotFoundException) {
+            return true
+        }
+        return false
     }
 }

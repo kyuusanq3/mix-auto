@@ -43,12 +43,20 @@ fun CarMapViewContainer(
     val lifecycleOwner = LocalLifecycleOwner.current
 
     DisposableEffect(lifecycleOwner, engine) {
+        var pausedByLifecycle = false
+        var stoppedByLifecycle = false
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
                 Lifecycle.Event.ON_START -> engine.onStart()
                 Lifecycle.Event.ON_RESUME -> engine.onResume()
-                Lifecycle.Event.ON_PAUSE -> engine.onPause()
-                Lifecycle.Event.ON_STOP -> engine.onStop()
+                Lifecycle.Event.ON_PAUSE -> {
+                    pausedByLifecycle = true
+                    engine.onPause()
+                }
+                Lifecycle.Event.ON_STOP -> {
+                    stoppedByLifecycle = true
+                    engine.onStop()
+                }
                 // Teardown is owned by [MapHostViewModel.onCleared] so the engine survives rotation.
                 else -> Unit
             }
@@ -56,6 +64,16 @@ fun CarMapViewContainer(
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose {
             lifecycleOwner.lifecycle.removeObserver(observer)
+            // Layout switches detach the MapView while the activity is still up.
+            // Pause before that detach. Skip when the activity already stopped.
+            if (lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
+                if (!pausedByLifecycle) {
+                    engine.onPause()
+                }
+                if (!stoppedByLifecycle) {
+                    engine.onStop()
+                }
+            }
         }
     }
 

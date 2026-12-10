@@ -74,6 +74,14 @@
             </intent-filter>
         </activity-alias>
 
+        <activity
+            android:name=".ui.components.UninstallLaunchActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:launchMode="standard"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+
         <service
             android:name=".service.MixAutoNotificationListenerService"
             android:exported="true"
@@ -96,6 +104,14 @@
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="Shows a Mix Auto glance overlay while the user is in another navigation app that they launched from the Mix Auto shortcut dock." />
         </service>
+
+        <receiver
+            android:name=".update.ManualUpdateReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
 
         <provider
             android:name="androidx.core.content.FileProvider"

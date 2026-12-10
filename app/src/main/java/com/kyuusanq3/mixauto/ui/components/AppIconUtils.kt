@@ -9,8 +9,11 @@ import android.graphics.drawable.Drawable
 import android.util.LruCache
 import com.kyuusanq3.mixauto.StartupTrace
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.produceState
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
@@ -33,10 +36,16 @@ private val appIconCache = object : LruCache<String, ImageBitmap>(APP_ICON_CACHE
 fun rememberAppIcon(packageName: String): ImageBitmap? {
     if (packageName.isBlank()) return null
     val context = LocalContext.current
-    val cached = appIconCache.get(packageName)
-    val icon by produceState(initialValue = cached, packageName, context.applicationContext) {
-        if (value != null) return@produceState
-        value = loadAppIcon(context.applicationContext, packageName)
+    // Keyed on packageName so a recycled drawer slot drops the previous app's bitmap.
+    var icon by remember(packageName) { mutableStateOf(appIconCache.get(packageName)) }
+    LaunchedEffect(packageName) {
+        val cached = appIconCache.get(packageName)
+        if (cached != null) {
+            icon = cached
+            return@LaunchedEffect
+        }
+        icon = null
+        icon = loadAppIcon(context.applicationContext, packageName)
     }
     return icon
 }

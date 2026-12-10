@@ -11,7 +11,7 @@ import android.content.pm.PackageManager
 import android.content.pm.Signature
 import android.net.Uri
 import android.os.Build
-import com.kyuusanq3.mixauto.data.map.EmbeddedMapHost
+import com.kyuusanq3.mixauto.R
 import java.io.File
 import java.security.MessageDigest
 import kotlinx.coroutines.channels.BufferOverflow
@@ -78,8 +78,9 @@ object ManualApkInstaller {
     fun validate(context: Context, apk: File): Result<ManualApkInfo> {
         val archive = readArchiveInfo(context.packageManager, apk.absolutePath)
             ?: return Result.failure(IllegalStateException("Could not read this APK"))
+        val appName = context.getString(R.string.app_name)
         if (archive.packageName != context.packageName) {
-            return Result.failure(IllegalStateException("This APK is not Max Auto"))
+            return Result.failure(IllegalStateException("This APK is not $appName"))
         }
         val installed = readInstalledInfo(context.packageManager, context.packageName)
             ?: return Result.failure(IllegalStateException("Could not read the installed app"))
@@ -110,7 +111,6 @@ object ManualApkInstaller {
     }
 
     fun install(context: Context, apk: File) {
-        EmbeddedMapHost.active?.release()
         ensureStatusReceiver(context.applicationContext)
         val installer = context.packageManager.packageInstaller
         val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL)
@@ -248,7 +248,7 @@ object ManualApkInstaller {
 
     private fun sha256(bytes: ByteArray): String {
         val digest = MessageDigest.getInstance("SHA-256").digest(bytes)
-        return digest.joinToString("") { byte -> "%02x".format(byte) }
+        return digest.joinToString("") { byte -> "%02x".format(byte.toInt() and 0xff) }
     }
 
     private const val UPDATES_DIR = "updates"

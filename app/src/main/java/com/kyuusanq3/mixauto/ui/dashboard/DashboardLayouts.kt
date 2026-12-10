@@ -1,5 +1,7 @@
 package com.kyuusanq3.mixauto.ui.dashboard
 
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
@@ -11,6 +13,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.zIndex
@@ -177,32 +180,44 @@ private fun DashboardMapView(
     map: DashboardMapPaneProps,
     modifier: Modifier,
 ) {
-    if (map.activePanel == ActivePanel.SETTINGS) {
-        HeadUnitInfoPane(modifier = modifier)
-        return
-    }
-    val panePackage = map.embeddedPanePackage
-    if (BuildConfig.HEADUNIT_SYSTEM && !panePackage.isNullOrBlank()) {
-        EmbeddedMapFrame(
-            engine = map.mapEngine,
-            targetPackage = panePackage,
-            nightModeEnabled = map.nightModeEnabled,
-            nightModeAuto = map.nightModeAuto,
-            reduceTopInset = map.reduceTopInsetBelowStatusStrip,
-            modifier = modifier,
-        )
-    } else {
-        CarMapViewContainer(
-            engine = map.mapEngine,
-            onToggleSearch = map.onToggleSearch,
-            isDestinationPanelOpen = map.isDestinationPanelOpen,
-            onToggleMapSettings = map.onToggleMapSettings,
-            isMapSettingsPanelOpen = map.isMapSettingsPanelOpen,
-            nightModeEnabled = map.nightModeEnabled,
-            nightModeAuto = map.nightModeAuto,
-            reduceTopInset = map.reduceTopInsetBelowStatusStrip,
-            modifier = modifier,
-        )
+    Box(modifier = modifier) {
+        val panePackage = map.embeddedPanePackage
+        if (BuildConfig.HEADUNIT_SYSTEM && !panePackage.isNullOrBlank()) {
+            EmbeddedMapFrame(
+                engine = map.mapEngine,
+                targetPackage = panePackage,
+                nightModeEnabled = map.nightModeEnabled,
+                nightModeAuto = map.nightModeAuto,
+                reduceTopInset = map.reduceTopInsetBelowStatusStrip,
+                modifier = Modifier.fillMaxSize(),
+            )
+        } else {
+            CarMapViewContainer(
+                engine = map.mapEngine,
+                onToggleSearch = map.onToggleSearch,
+                isDestinationPanelOpen = map.isDestinationPanelOpen,
+                onToggleMapSettings = map.onToggleMapSettings,
+                isMapSettingsPanelOpen = map.isMapSettingsPanelOpen,
+                nightModeEnabled = map.nightModeEnabled,
+                nightModeAuto = map.nightModeAuto,
+                reduceTopInset = map.reduceTopInsetBelowStatusStrip,
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
+        if (map.activePanel == ActivePanel.SETTINGS) {
+            Box(modifier = Modifier.fillMaxSize().zIndex(1f)) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                            onClick = {},
+                        ),
+                )
+                HeadUnitInfoPane(modifier = Modifier.fillMaxSize())
+            }
+        }
     }
 }
 
