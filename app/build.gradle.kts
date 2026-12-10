@@ -28,8 +28,8 @@ android {
         applicationId = "com.kyuusanq3.mixauto"
         minSdk = 24
         targetSdk = 34
-        versionCode = 70
-        versionName = "0.1.24"
+        versionCode = 71
+        versionName = "0.1.25"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -129,6 +129,9 @@ afterEvaluate {
                     "--ks-key-alias", keyAlias,
                     "--ks-pass", "pass:$storePass",
                     "--key-pass", "pass:$keyPass",
+                    "--v1-signing-enabled", "true",
+                    "--v2-signing-enabled", "true",
+                    "--v3-signing-enabled", "true",
                     apk.absolutePath,
                 ).redirectErrorStream(true).start()
                 val output = proc.inputStream.bufferedReader().readText()
