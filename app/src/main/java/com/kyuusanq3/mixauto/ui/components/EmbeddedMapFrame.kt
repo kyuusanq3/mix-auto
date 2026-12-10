@@ -69,7 +69,10 @@ fun EmbeddedMapFrame(
 
     LaunchedEffect(targetPackage, surfaceReady) {
         if (!surfaceReady) return@LaunchedEffect
-        if (display.isShowing(targetPackage)) return@LaunchedEffect
+        // The first surface is often replaced when the buffer size is pinned.
+        // Wait until that settles so Maps is not started against a surface that is
+        // about to be destroyed.
+        delay(LAUNCH_SETTLE_MS)
         statusMessage = if (display.launchPackage(targetPackage)) {
             null
         } else {
@@ -116,21 +119,17 @@ fun EmbeddedMapFrame(
                                 return
                             }
                             if (!holder.surface.isValid) return
-                            if (!display.isActive) {
-                                val metrics = ctx.resources.displayMetrics
-                                val ok = display.attachSurface(
-                                    surface = holder.surface,
-                                    widthPx = paneW,
-                                    heightPx = paneH,
-                                    densityDpi = metrics.densityDpi,
-                                )
-                                surfaceReady = ok
-                                if (!ok) {
-                                    statusMessage =
-                                        "Embedded app unavailable (platform permissions or SELinux)."
-                                }
-                            } else {
-                                display.resize(paneW, paneH)
+                            val metrics = ctx.resources.displayMetrics
+                            val ok = display.attachSurface(
+                                surface = holder.surface,
+                                widthPx = paneW,
+                                heightPx = paneH,
+                                densityDpi = metrics.densityDpi,
+                            )
+                            surfaceReady = ok
+                            if (!ok) {
+                                statusMessage =
+                                    "Embedded app unavailable (platform permissions or SELinux)."
                             }
                         }
 
@@ -208,3 +207,5 @@ fun EmbeddedMapFrame(
         }
     }
 }
+
+private const val LAUNCH_SETTLE_MS = 300L

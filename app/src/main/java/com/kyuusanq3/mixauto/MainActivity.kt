@@ -1,6 +1,7 @@
 package com.kyuusanq3.mixauto
 
 import android.Manifest
+import android.app.ActivityManager
 import android.app.role.RoleManager
 import android.content.ActivityNotFoundException
 import android.content.ComponentName
@@ -44,6 +45,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.kyuusanq3.mixauto.data.media.MediaSessionRepository
 import com.kyuusanq3.mixauto.data.navigation.NavTtsPhrases
 import com.kyuusanq3.mixauto.data.map.DebugLogcatCapture
+import com.kyuusanq3.mixauto.data.map.EmbeddedMapHost
 import com.kyuusanq3.mixauto.data.map.MixAutoPuckLog
 import com.kyuusanq3.mixauto.domain.map.CarMapEngine
 import com.kyuusanq3.mixauto.service.FloatingWindowService
@@ -82,6 +84,7 @@ class MainActivity : ComponentActivity() {
     private var showOnboarding by mutableStateOf(false)
     private var pendingOnboardingSteps = emptyList<OnboardingStep>()
     private var bootAudioJob: Job? = null
+    private var bringToFrontToken: Any? = null
 
     private val locationPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions(),
@@ -372,6 +375,10 @@ class MainActivity : ComponentActivity() {
         if (!shouldShowOnboarding) {
             requestLocationPermissionIfNeeded()
         }
+        BootForegroundReceiver.registerScreenOn(this)
+        if (savedInstanceState == null) {
+            scheduleBringToFront()
+        }
     }
 
     private fun markFirstDraw() {
@@ -392,8 +399,12 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         Log.d("MixAutoShare", "MainActivity.onNewIntent: action=${intent.action} type=${intent.type}")
         setIntent(intent)
-        if (intent.action == Intent.ACTION_MAIN &&
-            intent.categories?.contains(Intent.CATEGORY_HOME) == true &&
+        val isHome = intent.action == Intent.ACTION_MAIN &&
+            intent.categories?.contains(Intent.CATEGORY_HOME) == true
+        if (isHome) {
+            scheduleBringToFront()
+        }
+        if (isHome &&
             ::launcherViewModel.isInitialized &&
             isDismissibleOverlayPanel(launcherViewModel.activePanel)
         ) {
@@ -406,6 +417,35 @@ class MainActivity : ComponentActivity() {
 
     private fun isDismissibleOverlayPanel(panel: ActivePanel): Boolean =
         panel == ActivePanel.APP_DRAWER || panel == ActivePanel.SETTINGS
+
+    /**
+     * Home role does not resume this task ahead of whatever the unit restored.
+     * Try immediately, then once more after the unit's own boot app has had time to start.
+     * A newer call replaces the token so an older delayed pass does not run late.
+     */
+    private fun scheduleBringToFront() {
+        if (!::launcherPreferences.isInitialized) return
+        if (!BootForegroundReceiver.isDefaultHome(this)) return
+        val token = Any()
+        bringToFrontToken = token
+        for (delayMs in BRING_TO_FRONT_DELAYS_MS) {
+            window.decorView.postDelayed({
+                if (bringToFrontToken !== token || isFinishing) return@postDelayed
+                bringSelfToFront()
+                EmbeddedMapHost.reclaimEscaped()
+            }, delayMs)
+        }
+    }
+
+    private fun bringSelfToFront() {
+        try {
+            val am = getSystemService(ActivityManager::class.java) ?: return
+            am.moveTaskToFront(taskId, ActivityManager.MOVE_TASK_NO_USER_ACTION)
+            Log.i(TAG, "moveTaskToFront")
+        } catch (t: Throwable) {
+            Log.w(TAG, "moveTaskToFront failed", t)
+        }
+    }
 
     override fun onPause() {
         MixAutoPuckLog.event("lifecycle", "pause " + DebugLogcatCapture.hostState(this))
@@ -574,8 +614,10 @@ class MainActivity : ComponentActivity() {
     }
 
     companion object {
+        private const val TAG = "MixAutoHome"
         private const val LAUNCHER_ALIAS_REGISTER_DELAY_MS = 200L
         private const val BOOT_AUDIO_MAX_WAIT_MS = 10_000L
+        private val BRING_TO_FRONT_DELAYS_MS = longArrayOf(0L, 3_000L)
     }
 
     private fun launchApkInstall(apkFile: File) {

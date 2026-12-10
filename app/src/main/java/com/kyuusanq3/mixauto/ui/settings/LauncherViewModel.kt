@@ -90,18 +90,34 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         private set
 
     /**
-     * Shortcut package painted in the map pane for this process. Not saved.
+     * Shortcut package painted in the map pane. Saved so the next boot can show it again.
      * Null means the built-in map. A second tap on the same shortcut clears it.
      */
-    var embeddedPanePackage by mutableStateOf<String?>(null)
+    var embeddedPanePackage by mutableStateOf(restoreEmbeddedPanePackage())
         private set
 
     fun toggleShortcutPaneApp(packageName: String) {
         if (packageName.isBlank() || packageName !in dockPinnedPackages) {
-            embeddedPanePackage = null
+            updateEmbeddedPanePackage(null)
             return
         }
-        embeddedPanePackage = if (embeddedPanePackage == packageName) null else packageName
+        val next = if (embeddedPanePackage == packageName) null else packageName
+        updateEmbeddedPanePackage(next)
+    }
+
+    private fun restoreEmbeddedPanePackage(): String? {
+        val saved = preferences.embeddedPanePackage.trim()
+        if (saved.isBlank()) return null
+        if (saved !in dockPinnedPackages) {
+            preferences.embeddedPanePackage = ""
+            return null
+        }
+        return saved
+    }
+
+    private fun updateEmbeddedPanePackage(packageName: String?) {
+        embeddedPanePackage = packageName
+        preferences.embeddedPanePackage = packageName.orEmpty()
     }
 
     var isLeftHandDrive by mutableStateOf(preferences.isLeftHandDrive)
@@ -526,7 +542,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         preferences.dockPinnedPackages = dockPinnedPackages
         val panePackage = embeddedPanePackage
         if (panePackage != null && panePackage !in dockPinnedPackages) {
-            embeddedPanePackage = null
+            updateEmbeddedPanePackage(null)
         }
     }
 

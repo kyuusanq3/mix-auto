@@ -13,6 +13,7 @@ import android.os.Handler
 import android.os.Looper
 import android.graphics.Matrix
 import android.util.Log
+import android.view.Display
 import android.view.InputDevice
 import android.view.MotionEvent
 import android.view.Surface
@@ -57,6 +58,8 @@ class EmbeddedMapDisplay(
     private var pendingWidth: Int = 0
     private var pendingHeight: Int = 0
     private val resizeRunnable = Runnable { applyPendingResize() }
+    private val verifyRunnable = Runnable { verifyLaunchedTask() }
+    private var launchVerifyAttempts = 0
     private val touchScaleMatrix = Matrix()
     private val inputManager: InputManager? by lazy {
         appContext.getSystemService(InputManager::class.java)
@@ -250,8 +253,27 @@ class EmbeddedMapDisplay(
      * Launch [packageName] on this virtual display. When [destinationUri] is set
      * (e.g. `google.navigation:q=lat,lng` for Google Maps), that intent is used instead
      * of the launcher activity.
+     *
+     * A task already on this display is left alone. A task on any other display is removed
+     * first: [startActivity] resumes that task where it is, so Maps stays full-screen and
+     * this pane stays black.
      */
     fun launchPackage(packageName: String, destinationUri: String? = null): Boolean {
+        return startOnDisplay(packageName, destinationUri, fromVerify = false)
+    }
+
+    /** Drop a copy of the embedded app that has moved onto the main display, then relaunch once. */
+    fun reclaimEscaped() {
+        if (launchedPackage == null || virtualDisplay == null) return
+        launchVerifyAttempts = 0
+        verifyLaunchedTask()
+    }
+
+    private fun startOnDisplay(
+        packageName: String,
+        destinationUri: String?,
+        fromVerify: Boolean,
+    ): Boolean {
         val vd = virtualDisplay ?: run {
             Log.w(TAG, "launchPackage: no virtual display")
             return false
@@ -266,7 +288,23 @@ class EmbeddedMapDisplay(
         val previous = launchedPackage
         val switchingPackage = previous != null && previous != target
         if (switchingPackage) {
-            finishEscapedTasks(previous!!)
+            // The previous app may still own this display. Drop every one of its tasks
+            // so the new launch is not stacked behind it.
+            finishEscapedTasks(previous!!, keepDisplayId = Display.INVALID_DISPLAY)
+        }
+
+        val keepDisplayId = vd.display.displayId
+        val running = runningTasks(target)
+        EmbeddedTaskPlacement.tasksOutside(running, keepDisplayId).forEach { task ->
+            removeTask(task.taskId)
+        }
+        val alreadyHere = EmbeddedTaskPlacement.hasTaskOn(running, keepDisplayId)
+        if (alreadyHere && destinationUri == null && !switchingPackage) {
+            launchedPackage = target
+            if (!fromVerify) launchVerifyAttempts = 0
+            scheduleLaunchVerify()
+            Log.i(TAG, "launchPackage: $target already on display $keepDisplayId")
+            return true
         }
 
         val intent = if (destinationUri != null) {
@@ -288,7 +326,7 @@ class EmbeddedMapDisplay(
 
         val options = ActivityOptions.makeBasic()
         try {
-            options.launchDisplayId = vd.display.displayId
+            options.launchDisplayId = keepDisplayId
         } catch (t: Throwable) {
             Log.e(TAG, "launchPackage: setLaunchDisplayId failed", t)
             if (switchingPackage) launchedPackage = null
@@ -298,12 +336,43 @@ class EmbeddedMapDisplay(
         return try {
             appContext.startActivity(intent, options.toBundle())
             launchedPackage = target
-            Log.i(TAG, "launchPackage: $target on display ${vd.display.displayId}")
+            if (!fromVerify) launchVerifyAttempts = 0
+            scheduleLaunchVerify()
+            Log.i(TAG, "launchPackage: $target on display $keepDisplayId")
             true
         } catch (t: Throwable) {
             Log.e(TAG, "launchPackage: startActivity failed", t)
             if (switchingPackage) launchedPackage = null
             false
+        }
+    }
+
+    private fun scheduleLaunchVerify() {
+        mainHandler.removeCallbacks(verifyRunnable)
+        mainHandler.postDelayed(verifyRunnable, LAUNCH_VERIFY_MS)
+    }
+
+    private fun verifyLaunchedTask() {
+        val packageName = launchedPackage ?: return
+        val keepDisplayId = virtualDisplay?.display?.displayId ?: return
+        val running = runningTasks(packageName)
+        // An empty lookup means we cannot see other apps yet. Relaunching blind
+        // starts a second copy. The later home-foreground pass tries again.
+        if (running.isEmpty()) return
+        val outside = EmbeddedTaskPlacement.tasksOutside(running, keepDisplayId)
+        val onTarget = EmbeddedTaskPlacement.hasTaskOn(running, keepDisplayId)
+        if (onTarget && outside.isEmpty()) return
+        if (launchVerifyAttempts >= 1) {
+            Log.w(TAG, "verify: $packageName still not on display $keepDisplayId")
+            return
+        }
+        launchVerifyAttempts += 1
+        outside.forEach { task -> removeTask(task.taskId) }
+        if (!onTarget) {
+            Log.i(TAG, "verify: relaunch $packageName onto display $keepDisplayId")
+            startOnDisplay(packageName, destinationUri = null, fromVerify = true)
+        } else {
+            scheduleLaunchVerify()
         }
     }
 
@@ -367,6 +436,8 @@ class EmbeddedMapDisplay(
 
     private fun releaseDisplay() {
         mainHandler.removeCallbacks(resizeRunnable)
+        mainHandler.removeCallbacks(verifyRunnable)
+        launchVerifyAttempts = 0
         val vd = virtualDisplay
         virtualDisplay = null
         surface = null
@@ -379,29 +450,55 @@ class EmbeddedMapDisplay(
         }
     }
 
-    private fun finishEscapedTasks(packageName: String) {
-        try {
-            val am = appContext.getSystemService(ActivityManager::class.java) ?: return
+    private fun finishEscapedTasks(
+        packageName: String,
+        keepDisplayId: Int = virtualDisplay?.display?.displayId ?: Display.INVALID_DISPLAY,
+    ) {
+        EmbeddedTaskPlacement.tasksOutside(runningTasks(packageName), keepDisplayId).forEach { task ->
+            removeTask(task.taskId)
+        }
+    }
+
+    private fun runningTasks(packageName: String): List<EmbeddedRunningTask> {
+        return try {
+            val am = appContext.getSystemService(ActivityManager::class.java) ?: return emptyList()
             @Suppress("DEPRECATION")
-            val tasks = am.getRunningTasks(32) ?: return
-            for (task in tasks) {
+            val tasks = am.getRunningTasks(TASK_LOOKUP_LIMIT) ?: return emptyList()
+            tasks.mapNotNull { task ->
                 val top = task.topActivity?.packageName
                 val base = task.baseActivity?.packageName
-                if (top != packageName && base != packageName) continue
-                // Skip tasks still on our (now-released) display — DESTROY_CONTENT covers those.
-                try {
-                    val remove = ActivityManager::class.java.getMethod(
-                        "removeTask",
-                        Int::class.javaPrimitiveType,
-                    )
-                    remove.invoke(am, task.id)
-                    Log.i(TAG, "finishEscapedTasks: removed task ${task.id} for $packageName")
-                } catch (t: Throwable) {
-                    Log.d(TAG, "finishEscapedTasks: removeTask unavailable for ${task.id}", t)
-                }
+                if (top != packageName && base != packageName) return@mapNotNull null
+                EmbeddedRunningTask(task.id, taskDisplayId(task))
             }
         } catch (t: Throwable) {
-            Log.d(TAG, "finishEscapedTasks: getRunningTasks denied", t)
+            Log.d(TAG, "runningTasks: getRunningTasks denied", t)
+            emptyList()
+        }
+    }
+
+    private fun taskDisplayId(task: ActivityManager.RunningTaskInfo): Int {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return Display.INVALID_DISPLAY
+        return try {
+            // Public on TaskInfo since API 31, but this SDK stub does not expose the field.
+            val field = ActivityManager.RunningTaskInfo::class.java.getField("displayId")
+            field.getInt(task)
+        } catch (t: Throwable) {
+            Log.d(TAG, "taskDisplayId unavailable", t)
+            Display.INVALID_DISPLAY
+        }
+    }
+
+    private fun removeTask(taskId: Int) {
+        try {
+            val am = appContext.getSystemService(ActivityManager::class.java) ?: return
+            val remove = ActivityManager::class.java.getMethod(
+                "removeTask",
+                Int::class.javaPrimitiveType,
+            )
+            remove.invoke(am, taskId)
+            Log.i(TAG, "removeTask: $taskId")
+        } catch (t: Throwable) {
+            Log.d(TAG, "removeTask unavailable for $taskId", t)
         }
     }
 
@@ -409,6 +506,8 @@ class EmbeddedMapDisplay(
         private const val TAG = "EmbeddedMapDisplay"
         private const val DISPLAY_NAME = "mix-auto-embedded-map"
         private const val RESIZE_DEBOUNCE_MS = 120L
+        private const val LAUNCH_VERIFY_MS = 500L
+        private const val TASK_LOOKUP_LIMIT = 32
         private const val INJECT_INPUT_EVENT_MODE_ASYNC = 0
         private const val EMBED_RENDER_SCALE = 2f / 3f
         private const val MIN_EMBED_DIM_PX = 480
@@ -516,4 +615,8 @@ object EmbeddedMapHost {
 
     fun launchPackage(packageName: String): Boolean =
         active?.launchPackage(packageName) ?: false
+
+    fun reclaimEscaped() {
+        active?.reclaimEscaped()
+    }
 }

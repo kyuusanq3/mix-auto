@@ -269,6 +269,16 @@ class LauncherPreferences(context: Context) {
             prefs.edit().putString(KEY_DOCK_PINNED_PACKAGES, array.toString()).apply()
         }
 
+    /**
+     * Shortcut package last shown in the map pane. Empty uses the built-in map.
+     * Restored on the next process start so a reboot puts that app back in the pane.
+     */
+    var embeddedPanePackage: String
+        get() = prefs.getString(KEY_EMBEDDED_PANE_PACKAGE, "") ?: ""
+        set(value) {
+            prefs.edit().putString(KEY_EMBEDDED_PANE_PACKAGE, value).apply()
+        }
+
     var albumArtMode: String
         get() = prefs.getString(KEY_ALBUM_ART_MODE, DEFAULT_ALBUM_ART_MODE) ?: DEFAULT_ALBUM_ART_MODE
         set(value) {
@@ -446,6 +456,7 @@ class LauncherPreferences(context: Context) {
         private const val KEY_SHOW_ALBUM_ART_CONTROLS = "show_album_art_controls"
         private const val KEY_RESUME_AUDIO_ON_STARTUP = "resume_audio_on_startup"
         private const val KEY_DOCK_PINNED_PACKAGES = "dock_pinned_packages"
+        private const val KEY_EMBEDDED_PANE_PACKAGE = "embedded_pane_package"
         private const val KEY_ALBUM_ART_MODE = "album_art_mode"
         private const val KEY_AUDIO_METER_STYLE = "audio_meter_style"
         private const val KEY_SHOW_STATUS_STRIP = "show_status_strip"
