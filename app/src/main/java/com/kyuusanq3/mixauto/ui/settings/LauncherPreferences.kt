@@ -279,7 +279,12 @@ class LauncherPreferences(context: Context) {
             prefs.edit().putString(KEY_EMBEDDED_PANE_PACKAGE, value).apply()
         }
 
-    /** Package to embed-window mode (`dynamic`, `portrait`, `landscape`). Missing means dynamic. */
+    /**
+     * Package to embed window (`dynamic`, `phone_landscape`, `tablet_landscape`).
+     * An optional `:dpi` suffix overrides density (`tablet_landscape:240`).
+     * Saved `portrait` is phone landscape and saved `landscape` is tablet landscape.
+     * Dynamic with no density override omits the package.
+     */
     var embedPaneOrientations: Map<String, String>
         get() {
             val json = prefs.getString(KEY_EMBED_PANE_ORIENTATIONS, null) ?: return emptyMap()

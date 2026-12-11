@@ -16,7 +16,6 @@ import android.view.Display
 import android.view.MotionEvent
 import android.view.Surface
 import java.lang.reflect.Method
-import kotlin.math.roundToInt
 import com.kyuusanq3.mixauto.ui.components.canLaunchApp
 import com.kyuusanq3.mixauto.ui.settings.DeveloperSettings
 
@@ -47,14 +46,16 @@ class EmbeddedMapDisplay(
     /** On-screen pane size. Touch events arrive in this space. */
     private var paneWidthPx: Int = 0
     private var paneHeightPx: Int = 0
-    /** Virtual-display buffer. About two-thirds of the pane so Maps shades fewer pixels. */
+    /** Virtual-display buffer. Dynamic mode is about two-thirds of the pane. */
     private var widthPx: Int = 0
     private var heightPx: Int = 0
     private var densityDpi: Int = 0
-    private var deviceDensityDpi: Int = 0
     private var launchedPackage: String? = null
-    private var pendingWidth: Int = 0
-    private var pendingHeight: Int = 0
+    private var pendingViewWidth: Int = 0
+    private var pendingViewHeight: Int = 0
+    private var pendingBufferWidth: Int = 0
+    private var pendingBufferHeight: Int = 0
+    private var pendingDensityDpi: Int = 0
     private val resizeRunnable = Runnable { applyPendingResize() }
     private val verifyRunnable = Runnable { verifyLaunchedTask() }
     private var launchVerifyAttempts = 0
@@ -86,24 +87,26 @@ class EmbeddedMapDisplay(
      */
     fun attachSurface(
         surface: Surface,
-        widthPx: Int,
-        heightPx: Int,
+        viewWidthPx: Int,
+        viewHeightPx: Int,
+        bufferWidthPx: Int,
+        bufferHeightPx: Int,
         densityDpi: Int,
     ): Boolean {
-        if (widthPx <= 0 || heightPx <= 0) {
-            Log.w(TAG, "attachSurface: invalid size ${widthPx}x$heightPx")
+        if (viewWidthPx <= 0 || viewHeightPx <= 0 || bufferWidthPx <= 0 || bufferHeightPx <= 0) {
+            Log.w(TAG, "attachSurface: invalid size view=${viewWidthPx}x$viewHeightPx buffer=${bufferWidthPx}x$bufferHeightPx")
             return false
         }
         this.surface = surface
-        deviceDensityDpi = densityDpi.coerceAtLeast(1)
-        rememberScaledSize(widthPx, heightPx)
+        applyMetrics(viewWidthPx, viewHeightPx, bufferWidthPx, bufferHeightPx, densityDpi)
+        clearPendingResize()
 
         val existing = virtualDisplay
         if (existing != null) {
             return try {
                 existing.setSurface(surface)
                 existing.resize(this.widthPx, this.heightPx, this.densityDpi)
-                Log.i(TAG, "attachSurface: reattached ${this.widthPx}x${this.heightPx}")
+                Log.i(TAG, "attachSurface: reattached ${this.widthPx}x${this.heightPx} dpi=${this.densityDpi}")
                 true
             } catch (t: Throwable) {
                 Log.w(TAG, "attachSurface: reattach failed, recreating", t)
@@ -193,22 +196,33 @@ class EmbeddedMapDisplay(
         }
     }
 
-    fun resize(widthPx: Int, heightPx: Int) {
-        if (widthPx <= 0 || heightPx <= 0) return
+    fun resize(
+        viewWidthPx: Int,
+        viewHeightPx: Int,
+        bufferWidthPx: Int,
+        bufferHeightPx: Int,
+        densityDpi: Int,
+    ) {
+        if (viewWidthPx <= 0 || viewHeightPx <= 0 || bufferWidthPx <= 0 || bufferHeightPx <= 0) return
         if (virtualDisplay == null) return
-        val scaled = scaledEmbed(widthPx, heightPx, deviceDensityDpi)
-        if (scaled.widthPx == this.widthPx &&
-            scaled.heightPx == this.heightPx &&
-            scaled.densityDpi == this.densityDpi
-        ) {
-            pendingWidth = widthPx
-            pendingHeight = heightPx
-            mainHandler.removeCallbacks(resizeRunnable)
+        paneWidthPx = viewWidthPx
+        paneHeightPx = viewHeightPx
+        val dpi = densityDpi.coerceAtLeast(1)
+        if (bufferWidthPx == this.widthPx && bufferHeightPx == this.heightPx && dpi == this.densityDpi) {
+            clearPendingResize()
             return
         }
-        if (widthPx == pendingWidth && heightPx == pendingHeight) return
-        pendingWidth = widthPx
-        pendingHeight = heightPx
+        if (bufferWidthPx == pendingBufferWidth &&
+            bufferHeightPx == pendingBufferHeight &&
+            dpi == pendingDensityDpi
+        ) {
+            return
+        }
+        pendingViewWidth = viewWidthPx
+        pendingViewHeight = viewHeightPx
+        pendingBufferWidth = bufferWidthPx
+        pendingBufferHeight = bufferHeightPx
+        pendingDensityDpi = dpi
         // Divider drags emit a new pane size every frame. One resize after the size
         // settles avoids forcing the embedded app through a configuration change per pixel.
         mainHandler.removeCallbacks(resizeRunnable)
@@ -217,33 +231,43 @@ class EmbeddedMapDisplay(
 
     private fun applyPendingResize() {
         val vd = virtualDisplay ?: return
-        val paneW = pendingWidth
-        val paneH = pendingHeight
-        if (paneW <= 0 || paneH <= 0) return
-        val scaled = scaledEmbed(paneW, paneH, deviceDensityDpi)
-        if (scaled.widthPx == widthPx &&
-            scaled.heightPx == heightPx &&
-            scaled.densityDpi == densityDpi
-        ) {
-            return
-        }
-        rememberScaledSize(paneW, paneH)
+        val viewW = pendingViewWidth
+        val viewH = pendingViewHeight
+        val bufferW = pendingBufferWidth
+        val bufferH = pendingBufferHeight
+        val dpi = pendingDensityDpi
+        if (viewW <= 0 || viewH <= 0 || bufferW <= 0 || bufferH <= 0) return
+        if (bufferW == widthPx && bufferH == heightPx && dpi == densityDpi) return
+        applyMetrics(viewW, viewH, bufferW, bufferH, dpi)
         try {
             vd.resize(widthPx, heightPx, densityDpi)
-            Log.d(TAG, "resize: buffer=${widthPx}x$heightPx pane=${paneW}x$paneH")
+            Log.d(TAG, "resize: buffer=${widthPx}x$heightPx dpi=$densityDpi pane=${viewW}x$viewH")
         } catch (t: Throwable) {
             Log.w(TAG, "resize failed", t)
         }
     }
 
-    /** Store the pane size and the scaled buffer size that keeps the same logical dp. */
-    private fun rememberScaledSize(paneW: Int, paneH: Int) {
-        val scaled = scaledEmbed(paneW, paneH, deviceDensityDpi)
-        paneWidthPx = paneW
-        paneHeightPx = paneH
-        widthPx = scaled.widthPx
-        heightPx = scaled.heightPx
-        densityDpi = scaled.densityDpi
+    private fun applyMetrics(
+        viewWidthPx: Int,
+        viewHeightPx: Int,
+        bufferWidthPx: Int,
+        bufferHeightPx: Int,
+        densityDpi: Int,
+    ) {
+        paneWidthPx = viewWidthPx
+        paneHeightPx = viewHeightPx
+        widthPx = bufferWidthPx
+        heightPx = bufferHeightPx
+        this.densityDpi = densityDpi.coerceAtLeast(1)
+    }
+
+    private fun clearPendingResize() {
+        pendingViewWidth = 0
+        pendingViewHeight = 0
+        pendingBufferWidth = 0
+        pendingBufferHeight = 0
+        pendingDensityDpi = 0
+        mainHandler.removeCallbacks(resizeRunnable)
     }
 
     /**
@@ -256,7 +280,23 @@ class EmbeddedMapDisplay(
      * this pane stays black.
      */
     fun launchPackage(packageName: String, destinationUri: String? = null): Boolean {
-        return startOnDisplay(packageName, destinationUri, fromVerify = false)
+        return startOnDisplay(packageName, destinationUri, fromVerify = false, replaceExisting = false)
+    }
+
+    /**
+     * Stop the embedded task and start it again so it reads the current display size.
+     * YouTube Music keeps the layout it opened with across a density or size-class change.
+     */
+    fun relaunch(): Boolean {
+        val packageName = launchedPackage ?: return false
+        if (virtualDisplay == null) return false
+        runningTasks(packageName).forEach { task -> removeTask(task.taskId) }
+        return startOnDisplay(
+            packageName,
+            destinationUri = null,
+            fromVerify = false,
+            replaceExisting = true,
+        )
     }
 
     /** Drop a copy of the embedded app that has moved onto the main display, then relaunch once. */
@@ -270,6 +310,7 @@ class EmbeddedMapDisplay(
         packageName: String,
         destinationUri: String?,
         fromVerify: Boolean,
+        replaceExisting: Boolean,
     ): Boolean {
         val vd = virtualDisplay ?: run {
             Log.w(TAG, "launchPackage: no virtual display")
@@ -296,7 +337,7 @@ class EmbeddedMapDisplay(
             removeTask(task.taskId)
         }
         val alreadyHere = EmbeddedTaskPlacement.hasTaskOn(running, keepDisplayId)
-        if (alreadyHere && destinationUri == null && !switchingPackage) {
+        if (alreadyHere && destinationUri == null && !switchingPackage && !replaceExisting) {
             launchedPackage = target
             if (!fromVerify) launchVerifyAttempts = 0
             scheduleLaunchVerify()
@@ -315,11 +356,16 @@ class EmbeddedMapDisplay(
                     addCategory(Intent.CATEGORY_LAUNCHER)
                 }
         }
-        intent.addFlags(
+        val launchFlags = if (replaceExisting) {
+            Intent.FLAG_ACTIVITY_NEW_TASK or
+                Intent.FLAG_ACTIVITY_CLEAR_TASK or
+                Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED
+        } else {
             Intent.FLAG_ACTIVITY_NEW_TASK or
                 Intent.FLAG_ACTIVITY_MULTIPLE_TASK or
-                Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED,
-        )
+                Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED
+        }
+        intent.addFlags(launchFlags)
 
         val options = ActivityOptions.makeBasic()
         try {
@@ -358,7 +404,10 @@ class EmbeddedMapDisplay(
         if (running.isEmpty()) return
         val outside = EmbeddedTaskPlacement.tasksOutside(running, keepDisplayId)
         val onTarget = EmbeddedTaskPlacement.hasTaskOn(running, keepDisplayId)
-        if (onTarget && outside.isEmpty()) return
+        if (onTarget && outside.isEmpty()) {
+            focusEmbeddedDisplay()
+            return
+        }
         if (launchVerifyAttempts >= 1) {
             Log.w(TAG, "verify: $packageName still not on display $keepDisplayId")
             return
@@ -367,7 +416,7 @@ class EmbeddedMapDisplay(
         outside.forEach { task -> removeTask(task.taskId) }
         if (!onTarget) {
             Log.i(TAG, "verify: relaunch $packageName onto display $keepDisplayId")
-            startOnDisplay(packageName, destinationUri = null, fromVerify = true)
+            startOnDisplay(packageName, destinationUri = null, fromVerify = true, replaceExisting = false)
         } else {
             scheduleLaunchVerify()
         }
@@ -377,6 +426,27 @@ class EmbeddedMapDisplay(
         val pkg = launchedPackage ?: return false
         if (pkg != GOOGLE_MAPS_PACKAGE) return false
         return launchPackage(pkg, destinationUri = "google.navigation:q=$lat,$lng")
+    }
+
+    /**
+     * Focus the embedded display once its task is on screen.
+     * A later pane tap must not have to move focus, or Maps drops the click.
+     */
+    private fun focusEmbeddedDisplay() {
+        val displayId = virtualDisplay?.display?.displayId ?: return
+        if (displayId == Display.INVALID_DISPLAY) return
+        try {
+            val manager = Class.forName("android.app.ActivityTaskManager")
+            val service = manager.getMethod("getService").invoke(null) ?: return
+            val focus = service.javaClass.getMethod(
+                "focusTopTask",
+                Int::class.javaPrimitiveType,
+            )
+            focus.invoke(service, displayId)
+            Log.i(TAG, "focusTopTask: display $displayId")
+        } catch (t: Throwable) {
+            Log.d(TAG, "focusTopTask unavailable", t)
+        }
     }
 
     /**
@@ -499,44 +569,6 @@ class EmbeddedMapDisplay(
         private const val LAUNCH_VERIFY_MS = 500L
         private const val TASK_LOOKUP_LIMIT = 32
         private const val INJECT_INPUT_EVENT_MODE_ASYNC = 0
-        private const val EMBED_RENDER_SCALE = 2f / 3f
-        private const val MIN_EMBED_DIM_PX = 480
-
-        /**
-         * Buffer size for a pane of [widthPx] x [heightPx]. Same scale on both axes and on
-         * density, so the embedded app keeps the pane's logical dp and only shades fewer pixels.
-         * The short side stays at least [MIN_EMBED_DIM_PX] unless that would upscale the pane.
-         */
-        fun scaledSize(widthPx: Int, heightPx: Int): Pair<Int, Int> {
-            val scaled = scaledEmbed(widthPx, heightPx, densityDpi = 1)
-            return scaled.widthPx to scaled.heightPx
-        }
-
-        private fun scaledEmbed(widthPx: Int, heightPx: Int, densityDpi: Int): ScaledEmbed {
-            val scale = embedRenderScale(widthPx, heightPx)
-            return ScaledEmbed(
-                widthPx = scaleAxis(widthPx, scale),
-                heightPx = scaleAxis(heightPx, scale),
-                densityDpi = scaleAxis(densityDpi, scale),
-            )
-        }
-
-        private fun embedRenderScale(widthPx: Int, heightPx: Int): Float {
-            if (widthPx <= 0 || heightPx <= 0) return EMBED_RENDER_SCALE
-            val minDim = minOf(widthPx, heightPx)
-            if (minDim * EMBED_RENDER_SCALE >= MIN_EMBED_DIM_PX) return EMBED_RENDER_SCALE
-            return (MIN_EMBED_DIM_PX.toFloat() / minDim.toFloat()).coerceAtMost(1f)
-        }
-
-        private fun scaleAxis(px: Int, scale: Float): Int {
-            return (px * scale).roundToInt().coerceAtLeast(1)
-        }
-
-        private data class ScaledEmbed(
-            val widthPx: Int,
-            val heightPx: Int,
-            val densityDpi: Int,
-        )
 
         private fun reflectedMethod(clazz: Class<*>, name: String, vararg params: Class<*>?): Method? {
             return try {

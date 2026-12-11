@@ -15,7 +15,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.kyuusanq3.mixauto.BuildConfig
 import com.kyuusanq3.mixauto.data.apps.LaunchableAppEntry
-import com.kyuusanq3.mixauto.data.map.EmbedPaneOrientation
+import com.kyuusanq3.mixauto.data.map.EmbedWindowSpec
 import com.kyuusanq3.mixauto.data.apps.LaunchableAppsRepository
 import com.kyuusanq3.mixauto.domain.map.SearchResultPlace
 import com.kyuusanq3.mixauto.ui.components.canLaunchApp
@@ -93,18 +93,18 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     var embedPaneOrientations by mutableStateOf(preferences.embedPaneOrientations)
         private set
 
-    fun embedOrientation(packageName: String): EmbedPaneOrientation {
-        return EmbedPaneOrientation.fromStorage(embedPaneOrientations[packageName])
+    fun embedWindow(packageName: String): EmbedWindowSpec {
+        return EmbedWindowSpec.fromStorage(embedPaneOrientations[packageName])
     }
 
-    fun pinShortcutWithOrientation(packageName: String, orientation: EmbedPaneOrientation) {
+    fun pinShortcutWithOrientation(packageName: String, spec: EmbedWindowSpec) {
         if (packageName.isBlank() || packageName == BuildConfig.APPLICATION_ID) return
         if (packageName !in dockPinnedPackages) {
             if (dockPinnedPackages.size >= LauncherPreferences.MAX_DOCK_PINNED_APPS) return
             dockPinnedPackages = dockPinnedPackages + packageName
             preferences.dockPinnedPackages = dockPinnedPackages
         }
-        writeEmbedOrientation(packageName, orientation)
+        writeEmbedWindow(packageName, spec)
     }
 
     /**
@@ -571,12 +571,13 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
-    private fun writeEmbedOrientation(packageName: String, orientation: EmbedPaneOrientation) {
+    private fun writeEmbedWindow(packageName: String, spec: EmbedWindowSpec) {
         val next = embedPaneOrientations.toMutableMap()
-        if (orientation == EmbedPaneOrientation.DYNAMIC) {
+        val stored = spec.storageValue()
+        if (stored == null) {
             next.remove(packageName)
         } else {
-            next[packageName] = orientation.storageValue()
+            next[packageName] = stored
         }
         embedPaneOrientations = next
         preferences.embedPaneOrientations = next

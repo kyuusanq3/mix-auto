@@ -1,9 +1,11 @@
 package com.kyuusanq3.mixauto.ui.components
 
 import android.graphics.PixelFormat
+import android.util.Log
 import android.view.MotionEvent
 import android.view.SurfaceHolder
 import android.view.SurfaceView
+import android.view.WindowManager
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -15,6 +17,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -26,6 +29,7 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.kyuusanq3.mixauto.data.map.EmbedPaneLayout
+import com.kyuusanq3.mixauto.data.map.EmbedWindowSpec
 import com.kyuusanq3.mixauto.data.map.EmbeddedMapDisplay
 import com.kyuusanq3.mixauto.data.map.EmbeddedMapHost
 import com.kyuusanq3.mixauto.domain.map.CarMapEngine
@@ -60,12 +64,19 @@ fun EmbeddedMapFrame(
     val context = LocalContext.current
     val density = LocalDensity.current
     val launcherViewModel: LauncherViewModel = viewModel()
-    val orientation = launcherViewModel.embedOrientation(targetPackage)
+    val window = launcherViewModel.embedWindow(targetPackage)
+    val windowState = rememberUpdatedState(window)
+    val deviceDpi = context.resources.displayMetrics.densityDpi
     var paneSize by remember { mutableStateOf(IntSize.Zero) }
-    val contentSize = EmbedPaneLayout.contentSize(paneSize.width, paneSize.height, orientation)
+    val contentSize = EmbedPaneLayout.contentSize(
+        paneSize.width,
+        paneSize.height,
+        window.orientation,
+    )
     val display = remember { EmbeddedMapDisplay(context.applicationContext) }
     var statusMessage by remember { mutableStateOf<String?>(null) }
     var surfaceReady by remember { mutableStateOf(false) }
+    var launchedSpec by remember(targetPackage) { mutableStateOf<EmbedWindowSpec?>(null) }
 
     DisposableEffect(engine) {
         EmbeddedMapHost.register(display)
@@ -79,13 +90,40 @@ fun EmbeddedMapFrame(
         }
     }
 
-    LaunchedEffect(targetPackage, surfaceReady) {
+    DisposableEffect(Unit) {
+        val hostWindow = context.findActivity()?.window
+        val suppressHostFocus = hostWindow != null &&
+            (hostWindow.attributes.flags and WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE) == 0
+        if (suppressHostFocus && hostWindow != null) {
+            // The pane is part of this window. WindowManager focuses it on every
+            // ACTION_DOWN, Maps loses focus, and the injected tap is dropped while
+            // focus moves. The next press only works if Maps still has focus.
+            hostWindow.addFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE)
+            Log.i(TAG, "host window not focusable while the embed pane is open")
+        }
+        onDispose {
+            if (suppressHostFocus && hostWindow != null) {
+                hostWindow.clearFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE)
+            }
+        }
+    }
+
+    LaunchedEffect(targetPackage, surfaceReady, window) {
         if (!surfaceReady) return@LaunchedEffect
         // The first surface is often replaced when the buffer size is pinned.
-        // Wait until that settles so Maps is not started against a surface that is
-        // about to be destroyed.
+        // Wait until that settles so the app is not started against a surface that is
+        // about to be destroyed. A size-class or density change starts the app again;
+        // a pane resize with the same choice does not.
         delay(LAUNCH_SETTLE_MS)
-        statusMessage = if (display.launchPackage(targetPackage)) {
+        val ok = if (display.isShowing(targetPackage) && launchedSpec == window) {
+            true
+        } else if (display.isShowing(targetPackage)) {
+            display.relaunch()
+        } else {
+            display.launchPackage(targetPackage)
+        }
+        if (ok) launchedSpec = window
+        statusMessage = if (ok) {
             null
         } else {
             "Could not open this app in the map pane."
@@ -124,22 +162,31 @@ fun EmbeddedMapFrame(
                     isFocusableInTouchMode = false
                     isClickable = false
                     holder.addCallback(object : SurfaceHolder.Callback {
-                        // Pane size is the on-screen view. Buffer size is the producer surface,
-                        // which we pin to ~2/3 so the embedded app shades fewer pixels.
-                        fun sync(holder: SurfaceHolder, paneW: Int, paneH: Int, bufferW: Int, bufferH: Int) {
+                        // Pane size is the on-screen view. The buffer is the screen the
+                        // embedded app lays out into (pane dp, phone, or tablet).
+                        fun sync(holder: SurfaceHolder, paneW: Int, paneH: Int) {
                             if (paneW <= 0 || paneH <= 0) return
-                            val (scaledW, scaledH) = EmbeddedMapDisplay.scaledSize(paneW, paneH)
-                            if (bufferW != scaledW || bufferH != scaledH) {
-                                holder.setFixedSize(scaledW, scaledH)
+                            val spec = windowState.value
+                            val buffer = EmbedPaneLayout.buffer(
+                                viewWidthPx = paneW,
+                                viewHeightPx = paneH,
+                                orientation = spec.orientation,
+                                deviceDensityDpi = deviceDpi,
+                                requestedDpi = spec.densityDpi,
+                            ) ?: return
+                            val frame = holder.surfaceFrame
+                            if (frame.width() != buffer.widthPx || frame.height() != buffer.heightPx) {
+                                holder.setFixedSize(buffer.widthPx, buffer.heightPx)
                                 return
                             }
                             if (!holder.surface.isValid) return
-                            val metrics = ctx.resources.displayMetrics
                             val ok = display.attachSurface(
                                 surface = holder.surface,
-                                widthPx = paneW,
-                                heightPx = paneH,
-                                densityDpi = metrics.densityDpi,
+                                viewWidthPx = paneW,
+                                viewHeightPx = paneH,
+                                bufferWidthPx = buffer.widthPx,
+                                bufferHeightPx = buffer.heightPx,
+                                densityDpi = buffer.densityDpi,
                             )
                             surfaceReady = ok
                             if (!ok) {
@@ -149,8 +196,7 @@ fun EmbeddedMapFrame(
                         }
 
                         override fun surfaceCreated(holder: SurfaceHolder) {
-                            val frame = holder.surfaceFrame
-                            sync(holder, view.width, view.height, frame.width(), frame.height())
+                            sync(holder, view.width, view.height)
                         }
 
                         override fun surfaceChanged(
@@ -159,7 +205,7 @@ fun EmbeddedMapFrame(
                             width: Int,
                             height: Int,
                         ) {
-                            sync(holder, view.width, view.height, width, height)
+                            sync(holder, view.width, view.height)
                         }
 
                         override fun surfaceDestroyed(holder: SurfaceHolder) {
@@ -174,9 +220,11 @@ fun EmbeddedMapFrame(
                         // click on Search, Home, a result row, and Start, while the map
                         // surface still pans.
                         if (event.actionMasked == MotionEvent.ACTION_DOWN) {
+                            touched.parent?.requestDisallowInterceptTouchEvent(true)
                             touched.requestUnbufferedDispatch(event)
                         }
                         display.injectMotionEvent(event)
+                        true
                     }
                 }
             },
@@ -185,12 +233,24 @@ fun EmbeddedMapFrame(
             },
             update = { view ->
                 if (view.width <= 0 || view.height <= 0) return@AndroidView
-                val (scaledW, scaledH) = EmbeddedMapDisplay.scaledSize(view.width, view.height)
+                val buffer = EmbedPaneLayout.buffer(
+                    viewWidthPx = view.width,
+                    viewHeightPx = view.height,
+                    orientation = window.orientation,
+                    deviceDensityDpi = deviceDpi,
+                    requestedDpi = window.densityDpi,
+                ) ?: return@AndroidView
                 val frame = view.holder.surfaceFrame
-                if (frame.width() != scaledW || frame.height() != scaledH) {
-                    view.holder.setFixedSize(scaledW, scaledH)
+                if (frame.width() != buffer.widthPx || frame.height() != buffer.heightPx) {
+                    view.holder.setFixedSize(buffer.widthPx, buffer.heightPx)
                 } else if (surfaceReady) {
-                    display.resize(view.width, view.height)
+                    display.resize(
+                        viewWidthPx = view.width,
+                        viewHeightPx = view.height,
+                        bufferWidthPx = buffer.widthPx,
+                        bufferHeightPx = buffer.heightPx,
+                        densityDpi = buffer.densityDpi,
+                    )
                 }
             },
         )
@@ -227,4 +287,5 @@ fun EmbeddedMapFrame(
     }
 }
 
+private const val TAG = "EmbeddedMapFrame"
 private const val LAUNCH_SETTLE_MS = 300L

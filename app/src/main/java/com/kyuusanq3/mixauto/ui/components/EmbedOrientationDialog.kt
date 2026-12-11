@@ -8,12 +8,15 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.RadioButtonDefaults
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -21,9 +24,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.kyuusanq3.mixauto.data.map.EmbedPaneLayout
 import com.kyuusanq3.mixauto.data.map.EmbedPaneOrientation
+import com.kyuusanq3.mixauto.data.map.EmbedWindowSpec
 import com.kyuusanq3.mixauto.ui.settings.LauncherViewModel
 import com.kyuusanq3.mixauto.ui.theme.CarBodyText
 import com.kyuusanq3.mixauto.ui.theme.CarDimensions
@@ -39,8 +46,11 @@ fun EmbedOrientationDialog(
     onDismiss: () -> Unit,
 ) {
     val launcherViewModel: LauncherViewModel = viewModel()
-    var selected by remember(packageName) {
-        mutableStateOf(launcherViewModel.embedOrientation(packageName))
+    val deviceDpi = LocalContext.current.resources.displayMetrics.densityDpi
+    val saved = remember(packageName) { launcherViewModel.embedWindow(packageName) }
+    var selected by remember(packageName) { mutableStateOf(saved.orientation) }
+    var dpiText by remember(packageName) {
+        mutableStateOf(saved.densityDpi?.toString().orEmpty())
     }
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -54,11 +64,11 @@ fun EmbedOrientationDialog(
         text = {
             Column(
                 modifier = Modifier
-                    .heightIn(max = 420.dp)
+                    .heightIn(max = 520.dp)
                     .verticalScroll(rememberScrollState()),
             ) {
                 CarBodyText(
-                    text = "This is the window shape in the map pane.",
+                    text = "This is the screen the app sees in the map pane.",
                     style = MaterialTheme.typography.bodyMedium,
                     maxLines = 2,
                 )
@@ -89,12 +99,51 @@ fun EmbedOrientationDialog(
                         }
                     }
                 }
+                CarBodyText(
+                    text = "Density",
+                    style = MaterialTheme.typography.bodyLarge,
+                    modifier = Modifier.padding(top = 12.dp),
+                )
+                OutlinedTextField(
+                    value = dpiText,
+                    onValueChange = { next ->
+                        dpiText = next.filter { it.isDigit() }.take(4)
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(CarDimensions.PrimaryTapTarget + CarDimensions.PaneGap),
+                    placeholder = {
+                        CarBodyText(
+                            text = deviceDpi.toString(),
+                            style = MaterialTheme.typography.bodyLarge,
+                        )
+                    },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    colors = TextFieldDefaults.colors(
+                        focusedContainerColor = OledBlack,
+                        unfocusedContainerColor = OledBlack,
+                        focusedTextColor = ElectricCyan,
+                        unfocusedTextColor = ElectricCyan,
+                    ),
+                )
+                CarBodyText(
+                    text = "A lower number makes apps treat this window as a bigger screen. " +
+                        "Leave it blank to use this unit. Phone and tablet keep their layout; " +
+                        "the number only changes how sharp the picture is.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    maxLines = 6,
+                )
             }
         },
         confirmButton = {
             TextButton(
                 onClick = {
-                    launcherViewModel.pinShortcutWithOrientation(packageName, selected)
+                    val dpi = dpiText.trim().toIntOrNull()?.let { EmbedPaneLayout.clampDpi(it) }
+                    launcherViewModel.pinShortcutWithOrientation(
+                        packageName,
+                        EmbedWindowSpec(selected, dpi),
+                    )
                     onDismiss()
                 },
                 modifier = Modifier.height(CarDimensions.MinTapTarget),
@@ -126,17 +175,17 @@ private enum class EmbedOrientationChoice(
 ) {
     MATCH(
         EmbedPaneOrientation.DYNAMIC,
-        "Match the pane",
-        "Fills the map area. A wide pane uses the app's landscape screen. A tall pane uses its portrait screen.",
+        "Dynamic",
+        "Fills the map area. The app sees this pane's size.",
     ),
     PHONE(
-        EmbedPaneOrientation.PORTRAIT,
-        "Phone",
-        "A tall window in the center, with space on the sides. YouTube Music then shows its normal screen, with Home and Library, instead of the full-screen player.",
+        EmbedPaneOrientation.PHONE_LANDSCAPE,
+        "Phone landscape",
+        "A wide phone screen. Music and video use the phone's landscape player.",
     ),
-    WIDE(
-        EmbedPaneOrientation.LANDSCAPE,
-        "Wide",
-        "A wide window. Maps and video stay on their landscape screen even when the pane is tall.",
+    TABLET(
+        EmbedPaneOrientation.TABLET_LANDSCAPE,
+        "Tablet landscape",
+        "A wide tablet screen. YouTube Music shows the playlist next to the player.",
     ),
 }
