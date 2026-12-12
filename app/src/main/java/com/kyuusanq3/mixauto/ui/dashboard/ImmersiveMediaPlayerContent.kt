@@ -103,6 +103,7 @@ fun ImmersiveMediaPlayerContent(
     val showIdleDefaultPlayerFallback = !mediaState.hasActiveSession &&
         fallbackResumeLink == null &&
         defaultAudioPackage.isNotBlank()
+    val showAutoplayPending = mediaState.isAutoplayPending && !mediaState.hasActiveSession
 
     ElevatedCard(
         modifier = modifier.padding(
@@ -254,7 +255,7 @@ fun ImmersiveMediaPlayerContent(
                             .fillMaxSize()
                             .padding(CarDimensions.PaneGap),
                     ) {
-                        if (!showIdleLinkFallback) {
+                        if (!showIdleLinkFallback && !showAutoplayPending) {
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -298,7 +299,9 @@ fun ImmersiveMediaPlayerContent(
                                 .fillMaxWidth(),
                             contentAlignment = Alignment.Center,
                         ) {
-                            if (showIdleLinkFallback) {
+                            if (showAutoplayPending) {
+                                AutoplayPendingArt(modifier = Modifier.fillMaxWidth())
+                            } else if (showIdleLinkFallback) {
                                 IdleManualLinkArt(modifier = Modifier.fillMaxWidth())
                             }
                         }

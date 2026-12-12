@@ -34,6 +34,7 @@ class MediaSessionRepository(context: Context) {
     private var activeController: MediaController? = null
     private var hasAutoPlayed = false
     private var hasAttemptedBootLaunch = false
+    private var autoplayAttemptGeneration = 0
     private var activeSessionsListenerRegistered = false
     private var likeCustomActionId: String? = null
     private var shuffleCustomActionId: String? = null
@@ -72,8 +73,11 @@ class MediaSessionRepository(context: Context) {
     fun refreshSessions() {
         if (!isNotificationListenerEnabled(appContext)) {
             detachController()
-            _state.update {
-                MediaPlaybackState(needsNotificationAccess = true)
+            _state.update { current ->
+                MediaPlaybackState(
+                    needsNotificationAccess = true,
+                    isAutoplayPending = current.isAutoplayPending,
+                )
             }
             return
         }
@@ -91,8 +95,11 @@ class MediaSessionRepository(context: Context) {
         }.onFailure { error ->
             Log.w(TAG, "Failed to read active media sessions", error)
             detachController()
-            _state.update {
-                MediaPlaybackState(needsNotificationAccess = false)
+            _state.update { current ->
+                MediaPlaybackState(
+                    needsNotificationAccess = false,
+                    isAutoplayPending = current.isAutoplayPending,
+                )
             }
         }
     }
@@ -109,6 +116,7 @@ class MediaSessionRepository(context: Context) {
 
         Log.i(TAG, "Dispatching media next on boot")
         BackgroundAudioLauncher.dispatchNextMediaKey(appContext)
+        beginAutoplayAttempt(BOOT_REFRESH_DELAYS_MS.last() + AUTOPLAY_SETTLE_MS)
         for (delayMs in BOOT_REFRESH_DELAYS_MS) {
             scope.launch {
                 delay(delayMs)
@@ -134,11 +142,18 @@ class MediaSessionRepository(context: Context) {
         if (trimmedDefault == null) {
             Log.i(TAG, "Manual resume attempt: no default source set, launching fallback link")
             trimmedFallback?.let { BackgroundAudioLauncher.launchFallbackResumeLink(appContext, it, null) }
+            beginAutoplayAttempt(MANUAL_FALLBACK_LAUNCH_DELAY_MS + AUTOPLAY_SETTLE_MS)
             return
         }
 
         Log.i(TAG, "Manual resume attempt: waking $trimmedDefault")
         BackgroundAudioLauncher.wakeWithForegroundFallback(appContext, trimmedDefault)
+        val resumeWindowMs = if (trimmedFallback != null) {
+            MANUAL_FALLBACK_LAUNCH_DELAY_MS
+        } else {
+            MANUAL_RESUME_REFRESH_DELAYS_MS.last()
+        }
+        beginAutoplayAttempt(resumeWindowMs + AUTOPLAY_SETTLE_MS)
         for (delayMs in MANUAL_RESUME_REFRESH_DELAYS_MS) {
             scope.launch {
                 delay(delayMs)
@@ -297,11 +312,14 @@ class MediaSessionRepository(context: Context) {
         val position = MediaSessionParsers.readPlaybackPositionMs(playbackState)
         val duration = MediaSessionParsers.readDurationMs(controller.metadata)
         val playing = playbackState.state == PlaybackState.STATE_PLAYING
+        invalidateAutoplayAttemptIfPlaying(playing)
         _state.update { current ->
+            val pending = current.isAutoplayPending && !playing
             if (
                 current.playbackPositionMs == position &&
                 current.durationMs == duration &&
-                current.isPlaying == playing
+                current.isPlaying == playing &&
+                current.isAutoplayPending == pending
             ) {
                 current
             } else {
@@ -309,6 +327,7 @@ class MediaSessionRepository(context: Context) {
                     playbackPositionMs = position,
                     durationMs = duration,
                     isPlaying = playing,
+                    isAutoplayPending = pending,
                 )
             }
         }
@@ -316,8 +335,11 @@ class MediaSessionRepository(context: Context) {
 
     private fun publishControllerState(controller: MediaController?) {
         if (controller == null) {
-            _state.update {
-                MediaPlaybackState(needsNotificationAccess = false)
+            _state.update { current ->
+                MediaPlaybackState(
+                    needsNotificationAccess = false,
+                    isAutoplayPending = current.isAutoplayPending,
+                )
             }
             return
         }
@@ -359,7 +381,8 @@ class MediaSessionRepository(context: Context) {
         )
         cachedShuffleOn = shuffleState.isShuffleOn
 
-        _state.update {
+        invalidateAutoplayAttemptIfPlaying(isPlaying)
+        _state.update { current ->
             MediaPlaybackState(
                 title = MediaSessionParsers.readTitle(metadata),
                 artist = MediaSessionParsers.readArtist(metadata),
@@ -374,7 +397,28 @@ class MediaSessionRepository(context: Context) {
                 isLiked = isLiked,
                 supportsShuffle = shuffleState.supportsShuffle,
                 isShuffleOn = shuffleState.isShuffleOn,
+                isAutoplayPending = current.isAutoplayPending && !isPlaying,
             )
+        }
+    }
+
+    private fun beginAutoplayAttempt(windowMs: Long) {
+        val generation = ++autoplayAttemptGeneration
+        _state.update { current ->
+            if (current.isAutoplayPending) current else current.copy(isAutoplayPending = true)
+        }
+        scope.launch {
+            delay(windowMs)
+            if (generation != autoplayAttemptGeneration) return@launch
+            _state.update { current ->
+                if (!current.isAutoplayPending) current else current.copy(isAutoplayPending = false)
+            }
+        }
+    }
+
+    private fun invalidateAutoplayAttemptIfPlaying(isPlaying: Boolean) {
+        if (isPlaying && _state.value.isAutoplayPending) {
+            autoplayAttemptGeneration++
         }
     }
 
@@ -407,6 +451,7 @@ class MediaSessionRepository(context: Context) {
         private val BOOT_REFRESH_DELAYS_MS = listOf(2_000L, 5_000L, 10_000L)
         private val MANUAL_RESUME_REFRESH_DELAYS_MS = listOf(1_500L, 3_500L)
         private const val MANUAL_FALLBACK_LAUNCH_DELAY_MS = 5_000L
+        private const val AUTOPLAY_SETTLE_MS = 2_000L
         private const val PLAYBACK_CLOCK_INTERVAL_MS = 1_000L
 
         @Volatile

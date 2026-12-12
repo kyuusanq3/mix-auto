@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -23,6 +24,27 @@ import com.kyuusanq3.mixauto.ui.components.rememberAppIcon
 import com.kyuusanq3.mixauto.ui.theme.CarDimensions
 import com.kyuusanq3.mixauto.ui.theme.CarLabelText
 import com.kyuusanq3.mixauto.ui.theme.ElectricCyan
+
+@Composable
+internal fun AutoplayPendingArt(
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier = modifier.padding(CarDimensions.PaneGap),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        CircularProgressIndicator(
+            modifier = Modifier.size(CarDimensions.AppIconSize),
+            color = ElectricCyan,
+        )
+        CarLabelText(
+            text = "autoplaying...",
+            style = MaterialTheme.typography.labelLarge,
+            modifier = Modifier.padding(top = CarDimensions.PaneGap / 2),
+        )
+    }
+}
 
 @Composable
 internal fun IdleManualLinkArt(
