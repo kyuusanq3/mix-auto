@@ -244,6 +244,12 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         setActivePanel(ActivePanel.APP_DRAWER)
     }
 
+    var hostImeOverlayOpen by mutableStateOf(false)
+        internal set
+
+    fun hostNeedsKeyboard(): Boolean =
+        activePanel.needsHostKeyboard() || openFirstPartyApp != null || hostImeOverlayOpen
+
     var reminderPopupVisible by mutableStateOf(
         preferences.reminderChecklistEnabled &&
             preferences.reminderChecklistItems.isNotEmpty() &&
@@ -653,6 +659,18 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         private const val TAG = "LauncherViewModel"
         private const val DEDUP_THRESHOLD_M = 50f
     }
+}
+
+private fun ActivePanel.needsHostKeyboard(): Boolean = when (this) {
+    ActivePanel.APP_DRAWER,
+    ActivePanel.SETTINGS,
+    ActivePanel.SEARCH,
+    ActivePanel.ADD_PLACE,
+    ActivePanel.POI_DETAIL,
+    ActivePanel.MAP_DATA,
+    ActivePanel.AUDIO_SETTINGS -> true
+    ActivePanel.MEDIA,
+    ActivePanel.HIDDEN -> false
 }
 
 /** Survives rotation while destination search is open; cleared when search panel dismisses. */

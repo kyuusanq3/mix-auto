@@ -33,6 +33,25 @@ class EmbedPaneLayoutTest {
     }
 
     @Test
+    fun widePaneSpansTabletAndKeeps1280By800Dp() {
+        val size = EmbedPaneLayout.contentSize(1600, 900, EmbedPaneOrientation.TABLET_LANDSCAPE)
+        assertEquals(1600 to 900, size)
+        val buffer = EmbedPaneLayout.buffer(
+            viewWidthPx = 1600,
+            viewHeightPx = 900,
+            orientation = EmbedPaneOrientation.TABLET_LANDSCAPE,
+            deviceDensityDpi = 160,
+            requestedDpi = 320,
+        )!!
+        assertEquals(1920, buffer.widthPx)
+        assertEquals(1200, buffer.heightPx)
+        assertEquals(240, buffer.densityDpi)
+        assertEquals(EmbedPaneLayout.TABLET_WIDTH_DP, dp(buffer.widthPx, buffer.densityDpi))
+        assertEquals(EmbedPaneLayout.TABLET_HEIGHT_DP, dp(buffer.heightPx, buffer.densityDpi))
+        assertTrue(maxOf(buffer.widthPx, buffer.heightPx) <= EmbedPaneLayout.MAX_BUFFER_LONG_SIDE)
+    }
+
+    @Test
     fun unknownPaneDoesNotMap() {
         assertEquals(0 to 0, EmbedPaneLayout.contentSize(0, 900, EmbedPaneOrientation.PHONE_LANDSCAPE))
         assertNull(

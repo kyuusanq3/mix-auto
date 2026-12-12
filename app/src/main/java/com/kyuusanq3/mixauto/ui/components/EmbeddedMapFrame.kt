@@ -1,5 +1,8 @@
 package com.kyuusanq3.mixauto.ui.components
 
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
 import android.graphics.PixelFormat
 import android.util.Log
 import android.view.MotionEvent
@@ -77,6 +80,8 @@ fun EmbeddedMapFrame(
     var statusMessage by remember { mutableStateOf<String?>(null) }
     var surfaceReady by remember { mutableStateOf(false) }
     var launchedSpec by remember(targetPackage) { mutableStateOf<EmbedWindowSpec?>(null) }
+    val hostNeedsKeyboard = launcherViewModel.hostNeedsKeyboard()
+    val hostNeedsKeyboardState = rememberUpdatedState(hostNeedsKeyboard)
 
     DisposableEffect(engine) {
         EmbeddedMapHost.register(display)
@@ -90,21 +95,24 @@ fun EmbeddedMapFrame(
         }
     }
 
-    DisposableEffect(Unit) {
+    DisposableEffect(hostNeedsKeyboard) {
         val hostWindow = context.findActivity()?.window
-        val suppressHostFocus = hostWindow != null &&
-            (hostWindow.attributes.flags and WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE) == 0
-        if (suppressHostFocus && hostWindow != null) {
-            // The pane is part of this window. WindowManager focuses it on every
-            // ACTION_DOWN, Maps loses focus, and the injected tap is dropped while
-            // focus moves. The next press only works if Maps still has focus.
-            hostWindow.addFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE)
-            Log.i(TAG, "host window not focusable while the embed pane is open")
+        if (hostWindow != null) {
+            if (hostNeedsKeyboard) {
+                // The same flag that keeps Maps' first tap also blocks the keyboard
+                // for every field in this window. Lift it only while one is open.
+                hostWindow.clearFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE)
+                Log.i(TAG, "host window focusable so the keyboard can attach")
+            } else {
+                // The pane is part of this window. WindowManager focuses it on every
+                // ACTION_DOWN, Maps loses focus, and the injected tap is dropped while
+                // focus moves. The next press only works if Maps still has focus.
+                hostWindow.addFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE)
+                Log.i(TAG, "host window not focusable while the embed pane is open")
+            }
         }
         onDispose {
-            if (suppressHostFocus && hostWindow != null) {
-                hostWindow.clearFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE)
-            }
+            hostWindow?.clearFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE)
         }
     }
 
@@ -216,15 +224,20 @@ fun EmbeddedMapFrame(
                         }
                     })
                     setOnTouchListener { touched, event ->
-                        // A batched MOVE turns a tap into a drag. Maps then cancels the
-                        // click on Search, Home, a result row, and Start, while the map
-                        // surface still pans.
-                        if (event.actionMasked == MotionEvent.ACTION_DOWN) {
-                            touched.parent?.requestDisallowInterceptTouchEvent(true)
-                            touched.requestUnbufferedDispatch(event)
+                        if (hostNeedsKeyboardState.value) {
+                            // A tap here would focus this window and drop the keyboard.
+                            true
+                        } else {
+                            // A batched MOVE turns a tap into a drag. Maps then cancels the
+                            // click on Search, Home, a result row, and Start, while the map
+                            // surface still pans.
+                            if (event.actionMasked == MotionEvent.ACTION_DOWN) {
+                                touched.parent?.requestDisallowInterceptTouchEvent(true)
+                                touched.requestUnbufferedDispatch(event)
+                            }
+                            display.injectMotionEvent(event)
+                            true
                         }
-                        display.injectMotionEvent(event)
-                        true
                     }
                 }
             },
@@ -289,3 +302,12 @@ fun EmbeddedMapFrame(
 
 private const val TAG = "EmbeddedMapFrame"
 private const val LAUNCH_SETTLE_MS = 300L
+
+private fun Context.findActivity(): Activity? {
+    var current: Context = this
+    while (current is ContextWrapper) {
+        if (current is Activity) return current
+        current = current.baseContext
+    }
+    return null
+}

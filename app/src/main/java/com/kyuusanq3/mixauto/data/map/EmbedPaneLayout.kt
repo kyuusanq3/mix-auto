@@ -63,8 +63,9 @@ data class EmbedBuffer(
 
 /**
  * On-screen size of the embed surface, and the virtual-display buffer behind it.
- * Phone landscape is 800×360 dp. Tablet landscape is 1280×800 dp.
- * The surface is fitted inside the pane so the app is not stretched.
+ * Phone landscape is 800×360 dp and is fitted inside the pane.
+ * Tablet landscape stays 1280×800 dp. A pane wider than 16:10 scales that
+ * picture to the full pane. The app still lays out at 1280×800.
  */
 object EmbedPaneLayout {
     const val PHONE_WIDTH_DP = 800
@@ -88,7 +89,7 @@ object EmbedPaneLayout {
             EmbedPaneOrientation.PHONE_LANDSCAPE ->
                 fitAspect(paneWidthPx, paneHeightPx, PHONE_WIDTH_DP, PHONE_HEIGHT_DP)
             EmbedPaneOrientation.TABLET_LANDSCAPE ->
-                fitAspect(paneWidthPx, paneHeightPx, TABLET_WIDTH_DP, TABLET_HEIGHT_DP)
+                tabletContentSize(paneWidthPx, paneHeightPx)
         }
     }
 
@@ -152,6 +153,20 @@ object EmbedPaneLayout {
 
     private fun pxForDp(dp: Int, dpi: Int): Int {
         return (dp.toLong() * dpi / BASELINE_DPI).toInt().coerceAtLeast(1)
+    }
+
+    /**
+     * A pane wider than 16:10 would letterbox the 1280×800 picture on the sides.
+     * Use the full pane there so the same buffer is scaled to the pane width.
+     * A 16:10 pane, and any taller pane, keeps the fitted size.
+     */
+    private fun tabletContentSize(paneWidthPx: Int, paneHeightPx: Int): Pair<Int, Int> {
+        val fitted = fitAspect(paneWidthPx, paneHeightPx, TABLET_WIDTH_DP, TABLET_HEIGHT_DP)
+        return if (fitted.first < paneWidthPx) {
+            paneWidthPx to paneHeightPx
+        } else {
+            fitted
+        }
     }
 
     private fun fitAspect(

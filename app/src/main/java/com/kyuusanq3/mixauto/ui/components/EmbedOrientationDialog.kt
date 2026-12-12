@@ -18,6 +18,7 @@ import androidx.compose.material3.RadioButtonDefaults
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -51,6 +52,10 @@ fun EmbedOrientationDialog(
     var selected by remember(packageName) { mutableStateOf(saved.orientation) }
     var dpiText by remember(packageName) {
         mutableStateOf(saved.densityDpi?.toString().orEmpty())
+    }
+    DisposableEffect(Unit) {
+        launcherViewModel.hostImeOverlayOpen = true
+        onDispose { launcherViewModel.hostImeOverlayOpen = false }
     }
     AlertDialog(
         onDismissRequest = onDismiss,
