@@ -15,6 +15,7 @@ import android.util.Log
 import android.view.Display
 import android.view.MotionEvent
 import android.view.Surface
+import android.view.WindowManager
 import java.lang.reflect.Method
 import com.kyuusanq3.mixauto.ui.components.canLaunchApp
 import com.kyuusanq3.mixauto.ui.settings.DeveloperSettings
@@ -35,7 +36,9 @@ import com.kyuusanq3.mixauto.ui.settings.DeveloperSettings
  * OWN_DISPLAY_GROUP puts this display in its own focus group so the embedded app does not
  * steal the default-display focus. Without it, ActivityManager treats the launch as an app
  * switch and stops the launcher about 5 seconds later (APP_SWITCH_DELAY_TIME), which destroys
- * the [Surface] and takes the embedded task down with it.
+ * the [Surface] and takes the embedded task down with it. That same group would otherwise
+ * leave an embedded text field with nowhere to draw a keyboard, so [requestFallbackIme]
+ * shows the head unit's own keyboard on the main screen.
  */
 class EmbeddedMapDisplay(
     private val appContext: Context,
@@ -149,7 +152,29 @@ class EmbeddedMapDisplay(
             return false
         }
         virtualDisplay = vd
+        requestFallbackIme(vd.display.displayId)
         return true
+    }
+
+    /**
+     * DISPLAY_IME_POLICY_FALLBACK_DISPLAY = 1. The keyboard is the head unit's own IME on
+     * the main screen, and the typed text goes to the field on this display. A failure
+     * leaves the display up without a keyboard.
+     */
+    private fun requestFallbackIme(displayId: Int) {
+        if (displayId == Display.INVALID_DISPLAY) return
+        try {
+            val wm = appContext.getSystemService(WindowManager::class.java) ?: return
+            val setPolicy = wm.javaClass.getMethod(
+                "setDisplayImePolicy",
+                Int::class.javaPrimitiveType,
+                Int::class.javaPrimitiveType,
+            )
+            setPolicy.invoke(wm, displayId, DISPLAY_IME_POLICY_FALLBACK_DISPLAY)
+            Log.i(TAG, "setDisplayImePolicy: fallback on display $displayId")
+        } catch (t: Throwable) {
+            Log.w(TAG, "setDisplayImePolicy unavailable — embedded text fields stay without a keyboard", t)
+        }
     }
 
     private fun createWithFallback(displayManager: DisplayManager, surface: Surface): VirtualDisplay? {
@@ -569,6 +594,7 @@ class EmbeddedMapDisplay(
         private const val LAUNCH_VERIFY_MS = 500L
         private const val TASK_LOOKUP_LIMIT = 32
         private const val INJECT_INPUT_EVENT_MODE_ASYNC = 0
+        private const val DISPLAY_IME_POLICY_FALLBACK_DISPLAY = 1
 
         private fun reflectedMethod(clazz: Class<*>, name: String, vararg params: Class<*>?): Method? {
             return try {

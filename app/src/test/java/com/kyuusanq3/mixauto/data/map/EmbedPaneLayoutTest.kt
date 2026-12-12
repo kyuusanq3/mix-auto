@@ -27,28 +27,15 @@ class EmbedPaneLayoutTest {
     }
 
     @Test
-    fun widePaneLetterboxesThePhoneWindow() {
-        val size = EmbedPaneLayout.contentSize(1600, 900, EmbedPaneOrientation.PHONE_LANDSCAPE)
-        assertEquals(1600 to 720, size)
+    fun tabletLandscapeFillsAPaneWiderThan16By10() {
+        val size = EmbedPaneLayout.contentSize(1600, 900, EmbedPaneOrientation.TABLET_LANDSCAPE)
+        assertEquals(1600 to 900, size)
     }
 
     @Test
-    fun widePaneSpansTabletAndKeeps1280By800Dp() {
-        val size = EmbedPaneLayout.contentSize(1600, 900, EmbedPaneOrientation.TABLET_LANDSCAPE)
-        assertEquals(1600 to 900, size)
-        val buffer = EmbedPaneLayout.buffer(
-            viewWidthPx = 1600,
-            viewHeightPx = 900,
-            orientation = EmbedPaneOrientation.TABLET_LANDSCAPE,
-            deviceDensityDpi = 160,
-            requestedDpi = 320,
-        )!!
-        assertEquals(1920, buffer.widthPx)
-        assertEquals(1200, buffer.heightPx)
-        assertEquals(240, buffer.densityDpi)
-        assertEquals(EmbedPaneLayout.TABLET_WIDTH_DP, dp(buffer.widthPx, buffer.densityDpi))
-        assertEquals(EmbedPaneLayout.TABLET_HEIGHT_DP, dp(buffer.heightPx, buffer.densityDpi))
-        assertTrue(maxOf(buffer.widthPx, buffer.heightPx) <= EmbedPaneLayout.MAX_BUFFER_LONG_SIDE)
+    fun widePaneLetterboxesThePhoneWindow() {
+        val size = EmbedPaneLayout.contentSize(1600, 900, EmbedPaneOrientation.PHONE_LANDSCAPE)
+        assertEquals(1600 to 720, size)
     }
 
     @Test
@@ -82,7 +69,7 @@ class EmbedPaneLayoutTest {
     }
 
     @Test
-    fun tabletBufferKeeps1280By800DpWhenThePixelCapShrinksDensity() {
+    fun tabletBufferIs960By600DpOnA16By10Surface() {
         val buffer = EmbedPaneLayout.buffer(
             viewWidthPx = 900,
             viewHeightPx = 562,
@@ -92,9 +79,27 @@ class EmbedPaneLayoutTest {
         )!!
         assertEquals(1920, buffer.widthPx)
         assertEquals(1200, buffer.heightPx)
-        assertEquals(240, buffer.densityDpi)
+        assertEquals(320, buffer.densityDpi)
         assertEquals(EmbedPaneLayout.TABLET_WIDTH_DP, dp(buffer.widthPx, buffer.densityDpi))
         assertEquals(EmbedPaneLayout.TABLET_HEIGHT_DP, dp(buffer.heightPx, buffer.densityDpi))
+        assertTrue(maxOf(buffer.widthPx, buffer.heightPx) <= EmbedPaneLayout.MAX_BUFFER_LONG_SIDE)
+    }
+
+    @Test
+    fun tabletBufferGrowsWiderThan960DpWhenTheSurfaceDoes() {
+        val buffer = EmbedPaneLayout.buffer(
+            viewWidthPx = 1600,
+            viewHeightPx = 900,
+            orientation = EmbedPaneOrientation.TABLET_LANDSCAPE,
+            deviceDensityDpi = 240,
+            requestedDpi = 160,
+        )!!
+        assertEquals(1066, buffer.widthPx)
+        assertEquals(600, buffer.heightPx)
+        assertEquals(160, buffer.densityDpi)
+        assertEquals(1066, dp(buffer.widthPx, buffer.densityDpi))
+        assertEquals(EmbedPaneLayout.TABLET_HEIGHT_DP, dp(buffer.heightPx, buffer.densityDpi))
+        assertTrue(dp(buffer.widthPx, buffer.densityDpi) > EmbedPaneLayout.TABLET_WIDTH_DP)
         assertTrue(maxOf(buffer.widthPx, buffer.heightPx) <= EmbedPaneLayout.MAX_BUFFER_LONG_SIDE)
     }
 

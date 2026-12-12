@@ -133,9 +133,9 @@ fun EmbedOrientationDialog(
                     ),
                 )
                 CarBodyText(
-                    text = "A lower number makes apps treat this window as a bigger screen. " +
-                        "Leave it blank to use this unit. Phone and tablet keep their layout; " +
-                        "the number only changes how sharp the picture is.",
+                    text = "Leave it blank to use this unit. Phone and tablet keep their text size; " +
+                        "the number only changes sharpness. Dynamic is different: a lower number " +
+                        "makes that window a larger screen.",
                     style = MaterialTheme.typography.bodyMedium,
                     maxLines = 6,
                 )
