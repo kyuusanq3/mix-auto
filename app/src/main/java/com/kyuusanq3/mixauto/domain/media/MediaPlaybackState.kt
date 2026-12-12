@@ -16,6 +16,7 @@ data class MediaPlaybackState(
     val isLiked: Boolean? = null,
     val supportsShuffle: Boolean = false,
     val isShuffleOn: Boolean = false,
+    val isAutoplayPending: Boolean = false,
 ) {
     val displayTitle: String
         get() = title.ifBlank { "No track playing" }

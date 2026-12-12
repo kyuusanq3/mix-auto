@@ -38,7 +38,7 @@ import com.kyuusanq3.mixauto.ui.theme.ElectricCyan
 
 private const val VOICE_SEARCH_KEY = "voice_search"
 private const val APP_DRAWER_KEY = "app_drawer"
-private val DOCK_APP_MENU_ESTIMATED_HEIGHT = 168.dp
+private val DOCK_APP_MENU_ESTIMATED_HEIGHT = 112.dp
 
 private fun dockPinnedKey(packageName: String) = "dock_pinned_$packageName"
 

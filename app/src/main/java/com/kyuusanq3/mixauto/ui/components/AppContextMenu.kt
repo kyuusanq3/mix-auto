@@ -7,7 +7,6 @@ import android.provider.Settings
 import android.util.Log
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Android
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material3.DropdownMenu
@@ -29,26 +28,6 @@ fun openAppInfo(context: Context, packageName: String) {
         context.startActivity(intent)
     } catch (exception: Exception) {
         Log.w(TAG, "Failed to open app info for $packageName", exception)
-    }
-}
-
-fun uninstallApp(context: Context, packageName: String) {
-    val activity = context.findActivity()
-    val launch = {
-        val host = activity ?: context
-        val intent = Intent(host, UninstallLaunchActivity::class.java).apply {
-            putExtra(UninstallLaunchActivity.EXTRA_PACKAGE_NAME, packageName)
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        }
-        host.startActivity(intent)
-    }
-    val decor = activity?.window?.decorView
-    if (decor != null) {
-        // Wait until the dropdown popup is gone. Dismissing it in the same
-        // frame cancels the system uninstall dialog.
-        decor.post { launch() }
-    } else {
-        launch()
     }
 }
 
@@ -100,20 +79,6 @@ fun AppContextDropdownMenu(
             onClick = {
                 onDismissRequest()
                 openAppInfo(context, packageName)
-            },
-        )
-        DropdownMenuItem(
-            text = { CarLabelText("Uninstall") },
-            leadingIcon = {
-                Icon(
-                    imageVector = Icons.Filled.Android,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                )
-            },
-            onClick = {
-                onDismissRequest()
-                uninstallApp(context, packageName)
             },
         )
     }
