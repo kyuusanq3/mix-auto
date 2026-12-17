@@ -11,7 +11,9 @@ import android.view.SurfaceView
 import android.view.WindowManager
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
@@ -82,6 +84,7 @@ fun EmbeddedMapFrame(
     var launchedSpec by remember(targetPackage) { mutableStateOf<EmbedWindowSpec?>(null) }
     val hostNeedsKeyboard = launcherViewModel.hostNeedsKeyboard()
     val hostNeedsKeyboardState = rememberUpdatedState(hostNeedsKeyboard)
+    var keyboardOpen by remember { mutableStateOf(false) }
 
     DisposableEffect(engine) {
         EmbeddedMapHost.register(display)
@@ -138,7 +141,7 @@ fun EmbeddedMapFrame(
         }
     }
 
-    Box(
+    Column(
         modifier = modifier
             .padding(
                 start = CarDimensions.PaneGap,
@@ -150,7 +153,12 @@ fun EmbeddedMapFrame(
                     CarDimensions.PaneGap
                 },
             )
-            .background(OledBlack)
+            .background(OledBlack),
+    ) {
+    Box(
+        modifier = Modifier
+            .weight(1f)
+            .fillMaxWidth()
             .onSizeChanged { paneSize = it },
         contentAlignment = Alignment.Center,
     ) {
@@ -297,6 +305,31 @@ fun EmbeddedMapFrame(
                     .padding(CarDimensions.PaneGap),
             )
         }
+
+        if (!keyboardOpen) {
+            EmbedKeyboardShowButton(
+                enabled = !hostNeedsKeyboard,
+                onShow = { keyboardOpen = true },
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(CarDimensions.PaneGap),
+            )
+        }
+    }
+    if (keyboardOpen) {
+        EmbeddedPaneKeyboard(
+            keysEnabled = !hostNeedsKeyboard,
+            onStroke = { stroke ->
+                if (!hostNeedsKeyboardState.value) {
+                    display.injectKeyStroke(stroke.keyCode, stroke.metaState)
+                }
+            },
+            onHide = {
+                if (!hostNeedsKeyboardState.value) keyboardOpen = false
+            },
+            modifier = Modifier.fillMaxWidth(),
+        )
+    }
     }
 }
 

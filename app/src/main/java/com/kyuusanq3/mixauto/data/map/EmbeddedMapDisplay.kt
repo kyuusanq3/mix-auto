@@ -11,8 +11,13 @@ import android.net.Uri
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.util.Log
 import android.view.Display
+import android.view.InputDevice
+import android.view.InputEvent
+import android.view.KeyCharacterMap
+import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.Surface
 import android.view.WindowManager
@@ -66,7 +71,7 @@ class EmbeddedMapDisplay(
         appContext.getSystemService(InputManager::class.java)
     }
     private val setDisplayIdMethod: Method? by lazy {
-        reflectedMethod(MotionEvent::class.java, "setDisplayId", Int::class.javaPrimitiveType)
+        reflectedMethod(InputEvent::class.java, "setDisplayId", Int::class.javaPrimitiveType)
     }
     private val injectInputEventMethod: Method? by lazy {
         reflectedMethod(
@@ -503,6 +508,50 @@ class EmbeddedMapDisplay(
         } finally {
             displayEvent.recycle()
         }
+    }
+
+    /**
+     * Forward one key into the virtual display.
+     * Sets the display id before either inject. If that step is missing or throws,
+     * nothing is injected, so the key cannot land on a focused field in this window.
+     */
+    fun injectKeyStroke(keyCode: Int, metaState: Int): Boolean {
+        val displayId = virtualDisplay?.display?.displayId ?: return false
+        if (displayId == Display.INVALID_DISPLAY) return false
+        val setDisplayId = setDisplayIdMethod ?: return false
+        val inject = injectInputEventMethod ?: return false
+        val input = inputManager ?: return false
+        val whenMs = SystemClock.uptimeMillis()
+        val down = newKeyEvent(whenMs, KeyEvent.ACTION_DOWN, keyCode, metaState)
+        val up = newKeyEvent(whenMs, KeyEvent.ACTION_UP, keyCode, metaState)
+        return try {
+            setDisplayId.invoke(down, displayId)
+            setDisplayId.invoke(up, displayId)
+            val downOk = inject.invoke(input, down, INJECT_INPUT_EVENT_MODE_ASYNC) as Boolean
+            if (!downOk) {
+                false
+            } else {
+                inject.invoke(input, up, INJECT_INPUT_EVENT_MODE_ASYNC) as Boolean
+            }
+        } catch (t: Throwable) {
+            Log.w(TAG, "injectKeyStroke failed — missing INJECT_EVENTS?", t)
+            false
+        }
+    }
+
+    private fun newKeyEvent(whenMs: Long, action: Int, keyCode: Int, metaState: Int): KeyEvent {
+        return KeyEvent(
+            whenMs,
+            whenMs,
+            action,
+            keyCode,
+            0,
+            metaState,
+            KeyCharacterMap.VIRTUAL_KEYBOARD,
+            0,
+            0,
+            InputDevice.SOURCE_KEYBOARD,
+        )
     }
 
     /**
