@@ -54,7 +54,7 @@ private fun drawerCellWidth(available: Dp, columns: Int, gap: Dp): Dp {
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun AppDrawerAppGrid(
-    apps: List<LaunchableAppEntry>,
+    cells: List<DrawerGridCell>,
     columnCount: Int,
     rowCount: Int,
     pagingMode: AppDrawerPagingMode,
@@ -62,7 +62,6 @@ internal fun AppDrawerAppGrid(
     maxDockPinnedApps: Int,
     onToggleDockPin: (String) -> Unit,
     onLaunch: (LaunchableAppEntry) -> Unit,
-    mixAutoApps: List<FirstPartyAppEntry> = emptyList(),
     onLaunchMixAuto: (FirstPartyAppEntry) -> Unit = {},
     labelSizeSp: Int = LauncherPreferences.DEFAULT_APP_DRAWER_LABEL_SP,
     modifier: Modifier = Modifier,
@@ -90,13 +89,8 @@ internal fun AppDrawerAppGrid(
             val cellHeight = drawerCellHeight(gridHeight, fullRows, gap)
             val cellWidth = drawerCellWidth(maxWidth, columns, gap)
             val pageSlots = columns * fullRows
-            val firstInstalledSlots = (pageSlots - mixAutoApps.size).coerceAtLeast(0)
-            val pages = remember(apps, columns, fullRows, mixAutoApps.size) {
-                drawerPages(
-                    apps = apps,
-                    firstPageSlots = firstInstalledSlots,
-                    laterPageSlots = pageSlots,
-                )
+            val pages = remember(cells, pageSlots) {
+                drawerCellPages(cells, pageSlots)
             }
             val pagerState = rememberPagerState(pageCount = { pages.size.coerceAtLeast(1) })
             val swipeFlingBehavior = PagerDefaults.flingBehavior(
@@ -138,36 +132,32 @@ internal fun AppDrawerAppGrid(
                                 verticalArrangement = Arrangement.spacedBy(gap),
                             ) {
                                 items(
-                                    items = mixAutoApps,
-                                    key = { "mix_${it.id}" },
-                                ) { app ->
-                                    MixAutoDrawerItem(
-                                        app = app,
-                                        labelSizeSp = labelSizeSp,
-                                        onLaunch = { onLaunchMixAuto(app) },
-                                        modifier = Modifier.height(cellHeight),
-                                    )
-                                }
-                                items(apps, key = { it.packageName }) { app ->
-                                    DrawerGridItem(
-                                        app = app,
-                                        cellHeight = cellHeight,
-                                        labelSizeSp = labelSizeSp,
-                                        dockPinnedPackages = dockPinnedPackages,
-                                        maxDockPinnedApps = maxDockPinnedApps,
-                                        onToggleDockPin = onToggleDockPin,
-                                        onLaunch = onLaunch,
-                                    )
+                                    items = cells,
+                                    key = { it.slotKey() },
+                                ) { cell ->
+                                    when (cell) {
+                                        is DrawerGridCell.MixAuto -> MixAutoDrawerItem(
+                                            app = cell.app,
+                                            labelSizeSp = labelSizeSp,
+                                            onLaunch = { onLaunchMixAuto(cell.app) },
+                                            modifier = Modifier.height(cellHeight),
+                                        )
+                                        is DrawerGridCell.Installed -> DrawerGridItem(
+                                            app = cell.app,
+                                            cellHeight = cellHeight,
+                                            labelSizeSp = labelSizeSp,
+                                            dockPinnedPackages = dockPinnedPackages,
+                                            maxDockPinnedApps = maxDockPinnedApps,
+                                            onToggleDockPin = onToggleDockPin,
+                                            onLaunch = onLaunch,
+                                        )
+                                    }
                                 }
                             }
                         }
                         AppDrawerPagingMode.SCROLL_HORIZONTAL -> {
-                            val scrollCells = remember(mixAutoApps, apps, fullRows) {
-                                columnMajorItems(
-                                    items = mixAutoApps.map { DrawerPageCell.MixAuto(it) } +
-                                        apps.map { DrawerPageCell.Installed(it) },
-                                    rows = fullRows,
-                                )
+                            val scrollCells = remember(cells, fullRows) {
+                                columnMajorItems(items = cells, rows = fullRows)
                             }
                             LazyHorizontalGrid(
                                 rows = GridCells.Fixed(fullRows),
@@ -177,24 +167,19 @@ internal fun AppDrawerAppGrid(
                             ) {
                                 items(
                                     items = scrollCells,
-                                    key = { cell ->
-                                        when (cell) {
-                                            is DrawerPageCell.MixAuto -> "mix_${cell.app.id}"
-                                            is DrawerPageCell.Installed -> cell.app.packageName
-                                        }
-                                    },
+                                    key = { it.slotKey() },
                                 ) { cell ->
                                     val itemModifier = Modifier
                                         .width(cellWidth)
                                         .fillMaxHeight()
                                     when (cell) {
-                                        is DrawerPageCell.MixAuto -> MixAutoDrawerItem(
+                                        is DrawerGridCell.MixAuto -> MixAutoDrawerItem(
                                             app = cell.app,
                                             labelSizeSp = labelSizeSp,
                                             onLaunch = { onLaunchMixAuto(cell.app) },
                                             modifier = itemModifier,
                                         )
-                                        is DrawerPageCell.Installed -> DrawerGridItem(
+                                        is DrawerGridCell.Installed -> DrawerGridItem(
                                             app = cell.app,
                                             cellHeight = null,
                                             labelSizeSp = labelSizeSp,
@@ -216,8 +201,7 @@ internal fun AppDrawerAppGrid(
                                 flingBehavior = swipeFlingBehavior,
                             ) { page ->
                                 SwipeDrawerPage(
-                                    apps = pages.getOrElse(page) { emptyList() },
-                                    mixAutoApps = if (page == 0) mixAutoApps else emptyList(),
+                                    cells = pages.getOrElse(page) { emptyList() },
                                     columnCount = columns,
                                     pageRowSlots = fullRows,
                                     labelSizeSp = labelSizeSp,
@@ -237,8 +221,7 @@ internal fun AppDrawerAppGrid(
                                 flingBehavior = swipeFlingBehavior,
                             ) { page ->
                                 SwipeDrawerPage(
-                                    apps = pages.getOrElse(page) { emptyList() },
-                                    mixAutoApps = if (page == 0) mixAutoApps else emptyList(),
+                                    cells = pages.getOrElse(page) { emptyList() },
                                     columnCount = columns,
                                     pageRowSlots = fullRows,
                                     labelSizeSp = labelSizeSp,
@@ -257,20 +240,9 @@ internal fun AppDrawerAppGrid(
     }
 }
 
-private sealed class DrawerPageCell {
-    data class MixAuto(val app: FirstPartyAppEntry) : DrawerPageCell()
-    data class Installed(val app: LaunchableAppEntry) : DrawerPageCell()
-
-    fun slotKey(): String = when (this) {
-        is MixAuto -> "mix_" + app.id.name
-        is Installed -> app.packageName
-    }
-}
-
 @Composable
 private fun SwipeDrawerPage(
-    apps: List<LaunchableAppEntry>,
-    mixAutoApps: List<FirstPartyAppEntry>,
+    cells: List<DrawerGridCell>,
     columnCount: Int,
     pageRowSlots: Int,
     labelSizeSp: Int,
@@ -280,10 +252,9 @@ private fun SwipeDrawerPage(
     onLaunch: (LaunchableAppEntry) -> Unit,
     onLaunchMixAuto: (FirstPartyAppEntry) -> Unit,
 ) {
-    key(swipePageKey(mixAutoApps, apps)) {
+    key(cells.joinToString(separator = ",") { it.slotKey() }) {
         AppDrawerPage(
-            apps = apps,
-            mixAutoApps = mixAutoApps,
+            cells = cells,
             columnCount = columnCount,
             pageRowSlots = pageRowSlots,
             labelSizeSp = labelSizeSp,
@@ -296,19 +267,9 @@ private fun SwipeDrawerPage(
     }
 }
 
-private fun swipePageKey(
-    mixAutoApps: List<FirstPartyAppEntry>,
-    apps: List<LaunchableAppEntry>,
-): String {
-    val mix = mixAutoApps.joinToString(separator = ",") { it.id.name }
-    val installed = apps.joinToString(separator = ",") { it.packageName }
-    return mix + "|" + installed
-}
-
 @Composable
 private fun AppDrawerPage(
-    apps: List<LaunchableAppEntry>,
-    mixAutoApps: List<FirstPartyAppEntry>,
+    cells: List<DrawerGridCell>,
     columnCount: Int,
     pageRowSlots: Int,
     labelSizeSp: Int,
@@ -318,10 +279,6 @@ private fun AppDrawerPage(
     onLaunch: (LaunchableAppEntry) -> Unit,
     onLaunchMixAuto: (FirstPartyAppEntry) -> Unit,
 ) {
-    val cells = remember(mixAutoApps, apps) {
-        mixAutoApps.map { DrawerPageCell.MixAuto(it) } +
-            apps.map { DrawerPageCell.Installed(it) }
-    }
     val rows = remember(cells, columnCount) { cells.chunked(columnCount) }
     val slots = pageRowSlots.coerceAtLeast(1)
     Column(
@@ -351,7 +308,7 @@ private fun AppDrawerPage(
 
 @Composable
 private fun DrawerMixedRow(
-    rowCells: List<DrawerPageCell>,
+    rowCells: List<DrawerGridCell>,
     columnCount: Int,
     labelSizeSp: Int,
     dockPinnedPackages: Set<String>,
@@ -373,13 +330,13 @@ private fun DrawerMixedRow(
             ) {
                 key(cell.slotKey()) {
                     when (cell) {
-                        is DrawerPageCell.MixAuto -> MixAutoDrawerItem(
+                        is DrawerGridCell.MixAuto -> MixAutoDrawerItem(
                             app = cell.app,
                             labelSizeSp = labelSizeSp,
                             onLaunch = { onLaunchMixAuto(cell.app) },
                             modifier = Modifier.fillMaxSize(),
                         )
-                        is DrawerPageCell.Installed -> DrawerGridItem(
+                        is DrawerGridCell.Installed -> DrawerGridItem(
                             app = cell.app,
                             cellHeight = null,
                             labelSizeSp = labelSizeSp,
@@ -419,18 +376,12 @@ private fun rowsThatFit(height: Dp, gap: Dp, cellHeight: Dp): Int {
     return ((height + gap) / (cellHeight + gap)).toInt()
 }
 
-private fun drawerPages(
-    apps: List<LaunchableAppEntry>,
-    firstPageSlots: Int,
-    laterPageSlots: Int,
-): List<List<LaunchableAppEntry>> {
-    if (apps.isEmpty()) return listOf(emptyList())
-    val safeLater = laterPageSlots.coerceAtLeast(1)
-    val firstCount = firstPageSlots.coerceAtLeast(0).coerceAtMost(apps.size)
-    val first = apps.take(firstCount)
-    val rest = apps.drop(firstCount)
-    if (rest.isEmpty()) return listOf(first)
-    return listOf(first) + rest.chunked(safeLater)
+private fun drawerCellPages(
+    cells: List<DrawerGridCell>,
+    pageSlots: Int,
+): List<List<DrawerGridCell>> {
+    if (cells.isEmpty()) return listOf(emptyList())
+    return cells.chunked(pageSlots.coerceAtLeast(1))
 }
 
 @Composable

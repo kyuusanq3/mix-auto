@@ -8,6 +8,7 @@ import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.Drawable
 import android.util.LruCache
 import com.kyuusanq3.mixauto.StartupTrace
+import com.kyuusanq3.mixauto.data.apps.AppLaunchStatsStore
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -59,6 +60,7 @@ fun launchAppByPackage(context: Context, packageName: String) {
     val launchIntent = context.packageManager.getLaunchIntentForPackage(packageName) ?: return
     launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
     context.startActivity(launchIntent)
+    AppLaunchStatsStore(context).record(packageName)
 }
 
 suspend fun preloadAppIcons(context: Context, packageNames: Collection<String>) {

@@ -71,6 +71,7 @@ OfflineProgressFormatting.kt — offline progress/size formatters + OfflineRegio
 OfflineRegionDownloadSession.kt — offline create/observe/prepare/stall-kick (internal)
 SmoothingLocationEngine.kt — puck blend + extrapolation (do not split frame loop)
 LocationTrackingController.kt — GPS tick chain, applyAndroidLocation, puck force
+FreeDriveRoadSampler.kt — free-drive road name cadence (150 m or turn, 5 s floor) + Nominatim address.road; GPS tick from LocationTrackingController
 LocationAcquisitionHelper.kt — permission/retry/poll GPS acquisition
 NavigationProgressEvaluator.kt — step advance / arrival / off-route tick (OffRouteDetector injected)
 NavigationCameraController.kt — free-drive / nav dive / cameraSessionId; applyFollowZoom; updateDrivingZoomForSpeed (GPS wired; fill body for speed zoom); updateNavigationZoomForDistance

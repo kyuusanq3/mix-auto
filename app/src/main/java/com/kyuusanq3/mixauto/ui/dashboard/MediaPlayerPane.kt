@@ -24,7 +24,6 @@ import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.MusicNote
@@ -32,7 +31,6 @@ import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
-import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CardDefaults
@@ -353,7 +351,7 @@ fun MediaPlayerPane(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(CarDimensions.MinTapTarget),
+                        .height(TransportControlSize),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     SourceAppButton(
@@ -361,13 +359,6 @@ fun MediaPlayerPane(
                         defaultAudioPackage = defaultAudioPackage,
                         hasActiveSession = mediaState.hasActiveSession,
                         onOpenPicker = onOpenAudioSettings,
-                        modifier = Modifier.weight(1f),
-                    )
-                    MediaControlButton(
-                        onClick = onSkipPrevious,
-                        contentDescription = "Previous",
-                        icon = Icons.Filled.SkipPrevious,
-                        enabled = mediaState.hasActiveSession,
                         modifier = Modifier.weight(1f),
                     )
                     MediaControlButton(
@@ -379,18 +370,17 @@ fun MediaPlayerPane(
                         modifier = Modifier.weight(1f),
                     )
                     MediaControlButton(
-                        onClick = onSkipNext,
-                        contentDescription = "Next",
-                        icon = Icons.Filled.SkipNext,
+                        onClick = onSkipPrevious,
+                        contentDescription = "Previous",
+                        icon = Icons.Filled.SkipPrevious,
                         enabled = mediaState.hasActiveSession,
                         modifier = Modifier.weight(1f),
                     )
                     MediaControlButton(
-                        onClick = onToggleLike,
-                        contentDescription = if (mediaState.isLiked == true) "Unlike" else "Like",
-                        icon = if (mediaState.isLiked == true) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder,
-                        enabled = mediaState.hasActiveSession && mediaState.supportsLike,
-                        active = mediaState.isLiked == true,
+                        onClick = onSkipNext,
+                        contentDescription = "Next",
+                        icon = Icons.Filled.SkipNext,
+                        enabled = mediaState.hasActiveSession,
                         modifier = Modifier.weight(1f),
                     )
                 }

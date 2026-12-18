@@ -205,6 +205,11 @@ class MapLibreEngineImpl(
         visibleManeuverAlternateGeometry = { maneuverAltGeometryProvider() },
         onAdoptManeuverAlternate = { adoptManeuverAlternateHandler() },
     )
+    private val freeDriveRoadSampler = FreeDriveRoadSampler(
+        engineScope = engineScope,
+        uiState = { _uiState.value },
+        updateUiState = { transform -> _uiState.update(transform) },
+    )
     private val encounteredPlacesSampler = EncounteredPlacesSampler(
         engineScope = engineScope,
         localPlaces = localPlaces,
@@ -545,6 +550,7 @@ class MapLibreEngineImpl(
             offlineMapRepository = { offlineMapRepository },
             drivingTilePrefetcher = { drivingTilePrefetcher },
             encounteredPlacesSampler = encounteredPlacesSampler,
+            freeDriveRoadSampler = freeDriveRoadSampler,
             clearTickProjectionCache = ::clearTickProjectionCache,
             updateRouteProgress = { location ->
                 if (!mapReleased && _uiState.value.isNavigating) {
@@ -606,6 +612,7 @@ class MapLibreEngineImpl(
             navigationSessionCoordinator = { navigationSessionCoordinator },
             routeRenderer = { routeRenderer },
             encounteredPlacesSampler = encounteredPlacesSampler,
+            freeDriveRoadSampler = freeDriveRoadSampler,
             navigationVoice = { navigationVoice },
             lastKnownLocation = { lastKnownLocation },
             setHasSnappedCameraToGps = { hasSnappedCameraToGps = it },
@@ -720,6 +727,7 @@ class MapLibreEngineImpl(
         poiRefreshJob?.cancel()
         poiRefreshJob = null
         encounteredPlacesSampler.cancel()
+        freeDriveRoadSampler.cancel()
         routeOverviewController.clearRouteOverviewState()
         fullRouteSteps = emptyList()
         currentStepIndex = 0
@@ -857,6 +865,7 @@ class MapLibreEngineImpl(
         poiRefreshJob?.cancel()
         poiRefreshJob = null
         encounteredPlacesSampler.cancel()
+        freeDriveRoadSampler.cancel()
         navigationCamera.cancelPoiPreviewRetries()
         navigationCamera.cancelTopDownViewportSync()
         poiOverlayCoordinator.resetLastPhotonQueryCenter()

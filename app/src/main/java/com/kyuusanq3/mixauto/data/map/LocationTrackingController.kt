@@ -96,6 +96,7 @@ internal class LocationTrackingController(
     private val offlineMapRepository: () -> OfflineMapRepository?,
     private val drivingTilePrefetcher: () -> DrivingTilePrefetcher?,
     private val encounteredPlacesSampler: EncounteredPlacesSampler,
+    private val freeDriveRoadSampler: FreeDriveRoadSampler,
     private val clearTickProjectionCache: () -> Unit,
     private val updateRouteProgress: (Location) -> Unit,
     private val onReroute: (origin: LatLng, destLat: Double, destLng: Double) -> Unit,
@@ -179,6 +180,10 @@ internal class LocationTrackingController(
         val builder = LocationComponentOptions.builder(context)
             .maxZoomIconScale(puckScale())
             .minZoomIconScale(puckScale())
+            // Symbol GPS mode hid the accuracy layer. The indicator layer draws accuracy on the
+            // same layer, and free-drive follow-zoom rewrites that radius on every camera frame.
+            .accuracyAlpha(0f)
+            .accuracyAnimationEnabled(false)
         resolvePuckLayerAnchorId(style)?.let { anchorLayerId ->
             builder.layerAbove(anchorLayerId)
         }
@@ -305,10 +310,16 @@ internal class LocationTrackingController(
             }
             val componentOptions = buildLocationComponentOptions(ctx, style)
             val engineRequest = buildDrivingLocationEngineRequest()
+            // Symbol puck (default) calls GeoJSON setGeoJson on every lat/lng and bearing frame
+            // (SymbolLocationLayerRenderer.refreshSource). Free-drive follow-zoom also calls
+            // updateAccuracyRadius on each camera frame, which refreshes that same source while
+            // the accuracy layer is hidden. That rebuild blinks the icon. The indicator layer
+            // writes location/bearing as layer properties. FOREGROUND_LAYER stays the z-order id.
             val options = LocationComponentActivationOptions.builder(ctx, style)
                 .locationEngine(locationEngine)
                 .locationComponentOptions(componentOptions)
                 .locationEngineRequest(engineRequest)
+                .useSpecializedLocationLayer(true)
                 .build()
             locationComponent.activateLocationComponent(options)
             locationComponent.isLocationComponentEnabled = true
@@ -554,6 +565,7 @@ internal class LocationTrackingController(
         }
         maybePrefetchDrivingTiles(displayLocation)
         encounteredPlacesSampler.maybeSample(locationWithBearing)
+        freeDriveRoadSampler.maybeSample(locationWithBearing)
     }
 
     private fun evaluateStepAdvancement(currentLocation: Location) =

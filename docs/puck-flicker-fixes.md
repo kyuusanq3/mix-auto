@@ -1,10 +1,10 @@
 # Puck flicker — fixes already in the tree
 
-Flicker was still reported on 2026-11-19 after every item below. Read this before changing padding, `applyStyle`, `setCameraMode`, or `forceLocationUpdate`.
+Read this before changing padding, `applyStyle`, `setCameraMode`, `forceLocationUpdate`, or the location-layer renderer. Flicker was still reported on 2026-11-19 after the padding and camera guards. The 2026-12-18 fix is the indicator layer, below.
 
 Do not re-apply these. Do not retune `blendDurationForSpeed`, `EXTRAPOLATION_MAX_MS`, `EXTRAPOLATION_MAX_M`, or puck offset fractions as a flicker fix. A new change needs a new hypothesis and a log (`MixAutoPuck`, caller string) that names a writer these guards do not already cover.
 
-## Current fix (do not repeat)
+## Padding dedup (do not repeat)
 
 **Driving padding dedup ignores map size** (2026-10, v0.1.4).
 
@@ -34,6 +34,12 @@ These fixed the puck jumping to screen center. Re-applying them does not stop fl
 - Do not call `paddingWhileTracking` while a `TRACKING_GPS` transition is in flight (`pendingPuckTrackingTransition`).
 - `schedulePuckPaddingRestore()` runs from `MapViewHostCoordinator.onResume()` after `MapView.onResume()`, not from `MainActivity.onResume()` before the native camera is restored.
 
-## Still open
+## Current fix (2026-12-18) — free-drive symbol rebuild
 
-User still sees flicker after the list above. The note from the 2026-08 blink fix is still the unused suspect: `ensurePuckAboveOverlays()` → `component.applyStyle()` from traffic or route restack (`MapStyleController.applyTrafficOverlay`, `RouteRenderer.drawRoute`, `showLighterTrafficAlternate`, `showManeuverAlternate`). That path was not changed as a flicker fix. Confirm it with `MixAutoPuck` logs before editing it. Do not start by changing smoothing or padding constants.
+Do not revert `useSpecializedLocationLayer(true)` to "fix" z-order. Do not retune smoothing or padding for this flicker.
+
+The default location component is a symbol layer. `SymbolLocationLayerRenderer.refreshSource()` runs `setGeoJson` on every puck lat/lng frame and every bearing frame. Free-drive follow-zoom makes it worse: `LocationComponent.onCameraMove` calls `updateAccuracyRadius` whenever zoom changes, and that also refreshes the same GeoJSON source even though `RenderMode.GPS` hides the accuracy layer. Rebuilding the symbol source drops the icon for a frame. That matches flicker while driving, with traffic on and the speed zoom animating, after the padding / `setCameraMode` guards above.
+
+`LocationTrackingController.activateLocationTracking()` now activates with `useSpecializedLocationLayer(true)`. The indicator layer updates `location` / `bearing` properties instead of a GeoJSON source. The only runtime layer id is `FOREGROUND_LAYER`, which is already in `PUCK_LAYER_IDS`, so traffic and route layers still insert below the puck. `accuracyAlpha(0)` and `accuracyAnimationEnabled(false)` keep the accuracy disc off — the indicator draws that disc on the puck layer, and symbol GPS mode had hidden it.
+
+`ensurePuckAboveOverlays()` → `applyStyle()` on traffic or route restack is still a one-shot image reset. It was not the steady free-drive flicker. Confirm with `MixAutoPuck` before changing that path. Do not retune `blendDurationForSpeed` or extrapolation constants for flicker.

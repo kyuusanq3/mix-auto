@@ -14,13 +14,18 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.kyuusanq3.mixauto.BuildConfig
+import com.kyuusanq3.mixauto.data.apps.AppDrawerSortMode
+import com.kyuusanq3.mixauto.data.apps.AppLaunchStat
+import com.kyuusanq3.mixauto.data.apps.AppLaunchStatsStore
 import com.kyuusanq3.mixauto.data.apps.LaunchableAppEntry
 import com.kyuusanq3.mixauto.data.map.EmbedWindowSpec
 import com.kyuusanq3.mixauto.data.apps.LaunchableAppsRepository
+import com.kyuusanq3.mixauto.data.apps.mixAutoLaunchKey
 import com.kyuusanq3.mixauto.domain.map.SearchResultPlace
 import com.kyuusanq3.mixauto.ui.components.canLaunchApp
 import com.kyuusanq3.mixauto.ui.components.invalidateAppIcon
 import com.kyuusanq3.mixauto.ui.dashboard.ActivePanel
+import com.kyuusanq3.mixauto.ui.dashboard.recordAppDrawerSearchQuery
 import com.kyuusanq3.mixauto.ui.dashboard.AlbumArtMode
 import com.kyuusanq3.mixauto.ui.dashboard.AudioMeterStyle
 import com.kyuusanq3.mixauto.ui.dashboard.DockShortcutIconSize
@@ -32,6 +37,7 @@ import kotlinx.coroutines.launch
 class LauncherViewModel(application: Application) : AndroidViewModel(application) {
     private val preferences = LauncherPreferences(application)
     private val launchableAppsRepository = LaunchableAppsRepository(application)
+    private val appLaunchStatsStore = AppLaunchStatsStore(application)
     private val mapPrefs = LauncherMapPrefs(preferences, viewModelScope)
     private val audioPrefs = LauncherAudioPrefs(application, preferences)
     private val reminderPrefs = LauncherReminderPrefs(preferences)
@@ -168,6 +174,15 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     var appDrawerLabelSp by mutableStateOf(preferences.appDrawerLabelSp)
         private set
 
+    var appDrawerSortMode by mutableStateOf(preferences.appDrawerSortMode)
+        private set
+
+    var appDrawerSearchHistory by mutableStateOf(preferences.appDrawerSearchHistory)
+        private set
+
+    var appLaunchStats by mutableStateOf<Map<String, AppLaunchStat>>(appLaunchStatsStore.snapshot())
+        private set
+
     var recentDestinations by mutableStateOf(preferences.recentDestinations)
         private set
 
@@ -236,6 +251,8 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         private set
 
     fun openFirstPartyApp(id: FirstPartyAppId) {
+        appLaunchStatsStore.record(mixAutoLaunchKey(id.name))
+        appLaunchStats = appLaunchStatsStore.snapshot()
         openFirstPartyApp = id
     }
 
@@ -351,7 +368,20 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
+    fun updateAppDrawerSortMode(mode: AppDrawerSortMode) {
+        appDrawerSortMode = mode
+        preferences.appDrawerSortMode = mode
+    }
+
+    fun recordAppDrawerSearch(query: String) {
+        val updated = recordAppDrawerSearchQuery(appDrawerSearchHistory, query)
+        if (updated == appDrawerSearchHistory) return
+        appDrawerSearchHistory = updated
+        preferences.appDrawerSearchHistory = updated
+    }
+
     fun ensureLaunchableAppsLoaded() {
+        appLaunchStats = appLaunchStatsStore.snapshot()
         val generation = ++launchableAppsRefreshGeneration
         viewModelScope.launch {
             val showLoading = launchableApps.isEmpty()
