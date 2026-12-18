@@ -20,6 +20,7 @@ internal class FreeDriveSessionCoordinator(
     private val navigationSessionCoordinator: () -> NavigationSessionCoordinator,
     private val routeRenderer: () -> RouteRenderer,
     private val encounteredPlacesSampler: EncounteredPlacesSampler,
+    private val freeDriveRoadSampler: FreeDriveRoadSampler,
     private val navigationVoice: () -> NavigationVoiceController?,
     private val lastKnownLocation: () -> LatLng?,
     private val setHasSnappedCameraToGps: (Boolean) -> Unit,
@@ -69,6 +70,7 @@ internal class FreeDriveSessionCoordinator(
         val map = mapLibreMap()
         map?.let { navigationCamera().prepareForFreeDriveCamera(it) }
         setHasSnappedCameraToGps(false)
+        freeDriveRoadSampler.reset()
 
         updateUiState {
             MapUiState(

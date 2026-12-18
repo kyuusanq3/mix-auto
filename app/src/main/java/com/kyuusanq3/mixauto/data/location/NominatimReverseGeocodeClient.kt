@@ -86,4 +86,41 @@ object NominatimReverseGeocodeClient {
             connection.disconnect()
         }
     }
+
+    /**
+     * Street under the puck. Does not use the city cache: that cache is about 5 km and 1 hour,
+     * which would stick the wrong road.
+     */
+    fun fetchRoadName(latitude: Double, longitude: Double): String? {
+        val latParam = String.format(Locale.US, "%.5f", latitude)
+        val lngParam = String.format(Locale.US, "%.5f", longitude)
+        val url = URL(
+            "https://nominatim.openstreetmap.org/reverse" +
+                "?lat=$latParam&lon=$lngParam&format=json&zoom=18",
+        )
+        val connection = url.openConnection() as HttpURLConnection
+        connection.setRequestProperty("User-Agent", USER_AGENT)
+        connection.connectTimeout = 10_000
+        connection.readTimeout = 10_000
+
+        return try {
+            if (connection.responseCode !in 200..299) {
+                Log.w(TAG, "fetchRoadName HTTP ${connection.responseCode}")
+                return null
+            }
+            val body = connection.inputStream.bufferedReader().readText()
+            roadNameFromNominatimBody(body)
+        } catch (e: Exception) {
+            Log.w(TAG, "fetchRoadName failed: ${e.message}")
+            null
+        } finally {
+            connection.disconnect()
+        }
+    }
+}
+
+internal fun roadNameFromNominatimBody(body: String): String? {
+    val address = JSONObject(body).optJSONObject("address") ?: return null
+    val road = address.optString("road").trim()
+    return road.takeIf { it.isNotBlank() }
 }

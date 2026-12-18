@@ -1,8 +1,10 @@
 package com.kyuusanq3.mixauto.ui.settings
 
 import android.content.Context
+import com.kyuusanq3.mixauto.data.apps.AppDrawerSortMode
 import com.kyuusanq3.mixauto.domain.map.SearchResultPlace
 import com.kyuusanq3.mixauto.ui.dashboard.DockShortcutIconSize
+import com.kyuusanq3.mixauto.ui.dashboard.MAX_APP_DRAWER_SEARCH_HISTORY
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -97,6 +99,29 @@ class LauncherPreferences(context: Context) {
                     value.coerceIn(MIN_APP_DRAWER_LABEL_SP, MAX_APP_DRAWER_LABEL_SP),
                 )
                 .apply()
+        }
+
+    var appDrawerSortMode: AppDrawerSortMode
+        get() = AppDrawerSortMode.fromStored(prefs.getString(KEY_APP_DRAWER_SORT_MODE, null))
+        set(value) {
+            prefs.edit().putString(KEY_APP_DRAWER_SORT_MODE, value.name).apply()
+        }
+
+    var appDrawerSearchHistory: List<String>
+        get() {
+            val json = prefs.getString(KEY_APP_DRAWER_SEARCH_HISTORY, null) ?: return emptyList()
+            return parseStringListJson(json)
+                .map { it.trim() }
+                .filter { it.isNotEmpty() }
+                .take(MAX_APP_DRAWER_SEARCH_HISTORY)
+        }
+        set(value) {
+            val array = JSONArray()
+            value.take(MAX_APP_DRAWER_SEARCH_HISTORY).forEach { query ->
+                val trimmed = query.trim()
+                if (trimmed.isNotEmpty()) array.put(trimmed)
+            }
+            prefs.edit().putString(KEY_APP_DRAWER_SEARCH_HISTORY, array.toString()).apply()
         }
 
     var dockShortcutIconSize: DockShortcutIconSize
@@ -426,6 +451,8 @@ class LauncherPreferences(context: Context) {
         private const val KEY_APP_DRAWER_PAGE_ROW_COUNT = "app_drawer_page_row_count"
         private const val KEY_APP_DRAWER_PAGING_MODE = "app_drawer_paging_mode"
         private const val KEY_APP_DRAWER_LABEL_SP = "app_drawer_label_sp"
+        private const val KEY_APP_DRAWER_SORT_MODE = "app_drawer_sort_mode"
+        private const val KEY_APP_DRAWER_SEARCH_HISTORY = "app_drawer_search_history"
         private const val KEY_DRIVING_ZOOM = "driving_zoom"
         private const val KEY_DRIVING_TILT = "driving_tilt"
         private const val KEY_PUCK_H_OFFSET = "puck_h_offset"

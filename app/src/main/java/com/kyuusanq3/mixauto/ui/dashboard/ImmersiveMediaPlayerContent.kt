@@ -15,13 +15,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
-import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material3.Button
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ElevatedCard
@@ -315,7 +313,7 @@ fun ImmersiveMediaPlayerContent(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .padding(top = CarDimensions.PaneGap / 2)
-                                    .height(CarDimensions.MinTapTarget),
+                                    .height(TransportControlSize),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 SourceAppButton(
@@ -323,13 +321,6 @@ fun ImmersiveMediaPlayerContent(
                                     defaultAudioPackage = defaultAudioPackage,
                                     hasActiveSession = mediaState.hasActiveSession,
                                     onOpenPicker = onOpenAudioSettings,
-                                    modifier = Modifier.weight(1f),
-                                )
-                                MediaControlButton(
-                                    onClick = onSkipPrevious,
-                                    contentDescription = "Previous",
-                                    icon = Icons.Filled.SkipPrevious,
-                                    enabled = mediaState.hasActiveSession,
                                     modifier = Modifier.weight(1f),
                                 )
                                 MediaControlButton(
@@ -341,22 +332,17 @@ fun ImmersiveMediaPlayerContent(
                                     modifier = Modifier.weight(1f),
                                 )
                                 MediaControlButton(
-                                    onClick = onSkipNext,
-                                    contentDescription = "Next",
-                                    icon = Icons.Filled.SkipNext,
+                                    onClick = onSkipPrevious,
+                                    contentDescription = "Previous",
+                                    icon = Icons.Filled.SkipPrevious,
                                     enabled = mediaState.hasActiveSession,
                                     modifier = Modifier.weight(1f),
                                 )
                                 MediaControlButton(
-                                    onClick = onToggleLike,
-                                    contentDescription = if (mediaState.isLiked == true) "Unlike" else "Like",
-                                    icon = if (mediaState.isLiked == true) {
-                                        Icons.Filled.Favorite
-                                    } else {
-                                        Icons.Outlined.FavoriteBorder
-                                    },
-                                    enabled = mediaState.hasActiveSession && mediaState.supportsLike,
-                                    active = mediaState.isLiked == true,
+                                    onClick = onSkipNext,
+                                    contentDescription = "Next",
+                                    icon = Icons.Filled.SkipNext,
+                                    enabled = mediaState.hasActiveSession,
                                     modifier = Modifier.weight(1f),
                                 )
                             }

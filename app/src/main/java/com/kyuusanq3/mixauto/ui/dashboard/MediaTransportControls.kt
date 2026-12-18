@@ -34,6 +34,10 @@ import com.kyuusanq3.mixauto.ui.theme.CarLabelText
 import com.kyuusanq3.mixauto.ui.theme.ElectricCyan
 import com.kyuusanq3.mixauto.ui.theme.OledBlack
 
+/** Four controls fill the width the five-button row used (source, play, previous, next). */
+internal const val TransportControlScale = 5f / 4f
+internal val TransportControlSize = CarDimensions.MinTapTarget * TransportControlScale
+
 @Composable
 fun GestureHintDialog(
     supportsLike: Boolean,
@@ -95,7 +99,7 @@ internal fun SourceAppButton(
     val canLaunchSource = hasActiveSession && canLaunch
     val canOpenPicker = !hasActiveSession
     val showDefaultIcon = !hasActiveSession && defaultAudioPackage.isNotBlank() && appIcon != null
-    val iconSize = CarDimensions.AppIconSize - 8.dp
+    val iconSize = (CarDimensions.AppIconSize - 8.dp) * TransportControlScale
 
     Box(
         modifier = modifier.fillMaxHeight(),
@@ -103,7 +107,7 @@ internal fun SourceAppButton(
     ) {
         Box(
             modifier = Modifier
-                .requiredSize(CarDimensions.MinTapTarget)
+                .requiredSize(TransportControlSize)
                 .combinedClickable(
                     onClick = {
                         when {
@@ -153,7 +157,7 @@ internal fun MediaControlButton(
     ) {
         Box(
             modifier = Modifier
-                .requiredSize(CarDimensions.MinTapTarget)
+                .requiredSize(TransportControlSize)
                 .clickable(enabled = enabled, onClick = onClick),
             contentAlignment = Alignment.Center,
         ) {
@@ -161,7 +165,8 @@ internal fun MediaControlButton(
                 imageVector = icon,
                 contentDescription = contentDescription,
                 modifier = Modifier.requiredSize(
-                    if (emphasized) CarDimensions.AppIconSize else CarDimensions.AppIconSize - 8.dp,
+                    (if (emphasized) CarDimensions.AppIconSize else CarDimensions.AppIconSize - 8.dp) *
+                        TransportControlScale,
                 ),
                 tint = when {
                     !enabled -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)

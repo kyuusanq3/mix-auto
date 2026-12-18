@@ -3,6 +3,8 @@ package com.kyuusanq3.mixauto.domain.map
 data class MapUiState(
     val currentSpeed: Int = 0,
     val streetName: String = "Scanning Road...",
+    /** Nominatim road under the puck during free-drive follow. Null until the first sample. */
+    val freeDriveRoadName: String? = null,
     val isNavigating: Boolean = false,
     val distanceToNextTurn: String? = null,
     val turnInstruction: String? = null,

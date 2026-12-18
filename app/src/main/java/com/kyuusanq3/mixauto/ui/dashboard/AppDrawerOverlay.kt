@@ -20,9 +20,11 @@ import androidx.compose.foundation.layout.size
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Android
+import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Card
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -38,11 +40,18 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.kyuusanq3.mixauto.data.apps.AppLaunchStatsStore
 import com.kyuusanq3.mixauto.data.apps.LaunchableAppEntry
 import com.kyuusanq3.mixauto.ui.components.AppContextDropdownMenu
 import com.kyuusanq3.mixauto.ui.components.PanelHeaderIconButton
@@ -74,7 +83,13 @@ fun AppDrawerOverlay(
 ) {
     val context = LocalContext.current
     val launcherViewModel: LauncherViewModel = viewModel()
-    var query by remember { mutableStateOf("") }
+    var queryField by remember { mutableStateOf(TextFieldValue("")) }
+    val query = queryField.text
+    var searchFocused by remember { mutableStateOf(false) }
+    val queryToRecord by rememberUpdatedState(query)
+    var searchAnchorWidth by remember { mutableStateOf(0.dp) }
+    var searchAnchorHeightPx by remember { mutableStateOf(0) }
+    val density = LocalDensity.current
     val dockPinnedPackagesSet = remember(dockPinnedPackages) { dockPinnedPackages.toSet() }
 
     LaunchedEffect(launchableApps.size) {
@@ -100,6 +115,16 @@ fun AppDrawerOverlay(
             }
         }
     }
+    val sortMode = launcherViewModel.appDrawerSortMode
+    val launchStats = launcherViewModel.appLaunchStats
+    val orderedCells = remember(filteredApps, filteredFirstPartyApps, sortMode, launchStats) {
+        buildDrawerGridCells(
+            mixAutoApps = filteredFirstPartyApps,
+            apps = filteredApps,
+            mode = sortMode,
+            stats = launchStats,
+        )
+    }
 
     Surface(
         modifier = modifier,
@@ -119,31 +144,83 @@ fun AppDrawerOverlay(
                 closeContentDescription = "Close app drawer",
                 largeActions = true,
                 afterTitle = {
-                    OutlinedTextField(
-                        value = query,
-                        onValueChange = { query = it },
+                    Box(
                         modifier = Modifier
                             .weight(1f)
-                            .padding(horizontal = CarDimensions.PaneGap),
-                        placeholder = { CarLabelText("Search apps") },
-                        leadingIcon = {
-                            Icon(
-                                imageVector = Icons.Filled.Search,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
-                            )
-                        },
-                        singleLine = true,
-                        colors = TextFieldDefaults.colors(
-                            focusedTextColor = MaterialTheme.colorScheme.onSurface,
-                            unfocusedTextColor = MaterialTheme.colorScheme.onSurface,
-                            cursorColor = ElectricCyan,
-                            focusedIndicatorColor = ElectricCyan,
-                            unfocusedIndicatorColor = MaterialTheme.colorScheme.outline,
-                        ),
-                    )
+                            .padding(horizontal = CarDimensions.PaneGap)
+                            .onSizeChanged { size ->
+                                searchAnchorHeightPx = size.height
+                                searchAnchorWidth = with(density) { size.width.toDp() }
+                            },
+                    ) {
+                        OutlinedTextField(
+                            value = queryField,
+                            onValueChange = { queryField = it },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .onFocusChanged { state ->
+                                    if (searchFocused && !state.isFocused) {
+                                        launcherViewModel.recordAppDrawerSearch(queryToRecord)
+                                    }
+                                    searchFocused = state.isFocused
+                                },
+                            placeholder = { CarLabelText("Search apps") },
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = Icons.Filled.Search,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                )
+                            },
+                            trailingIcon = if (query.isNotEmpty()) {
+                                {
+                                    IconButton(
+                                        onClick = {
+                                            launcherViewModel.recordAppDrawerSearch(query)
+                                            queryField = TextFieldValue("")
+                                        },
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Filled.Clear,
+                                            contentDescription = "Clear search",
+                                        )
+                                    }
+                                }
+                            } else {
+                                null
+                            },
+                            singleLine = true,
+                            colors = TextFieldDefaults.colors(
+                                focusedTextColor = MaterialTheme.colorScheme.onSurface,
+                                unfocusedTextColor = MaterialTheme.colorScheme.onSurface,
+                                cursorColor = ElectricCyan,
+                                focusedIndicatorColor = ElectricCyan,
+                                unfocusedIndicatorColor = MaterialTheme.colorScheme.outline,
+                            ),
+                        )
+                        AppDrawerSearchHistoryDropdown(
+                            expanded = searchFocused,
+                            queries = appDrawerSearchSuggestions(
+                                launcherViewModel.appDrawerSearchHistory,
+                                query,
+                            ),
+                            menuWidth = searchAnchorWidth,
+                            anchorHeightPx = searchAnchorHeightPx,
+                            onSelect = { selected ->
+                                queryField = TextFieldValue(
+                                    text = selected,
+                                    selection = TextRange(selected.length),
+                                )
+                                launcherViewModel.recordAppDrawerSearch(selected)
+                            },
+                        )
+                    }
                 },
             ) {
+                AppDrawerSortButton(
+                    mode = sortMode,
+                    onSelect = launcherViewModel::updateAppDrawerSortMode,
+                )
                 PanelHeaderIconButton(
                     onClick = onOpenLauncherSettings,
                     contentDescription = "Launcher settings",
@@ -189,16 +266,21 @@ fun AppDrawerOverlay(
                         }
                     } else {
                         AppDrawerAppGrid(
-                            apps = filteredApps,
+                            cells = orderedCells,
                             columnCount = launcherViewModel.appDrawerColumnCount,
                             rowCount = launcherViewModel.appDrawerRowCount,
                             pagingMode = launcherViewModel.appDrawerPagingMode,
                             dockPinnedPackages = dockPinnedPackagesSet,
                             maxDockPinnedApps = maxDockPinnedApps,
                             onToggleDockPin = onToggleDockPin,
-                            onLaunch = { app -> launchApp(context, app) },
-                            mixAutoApps = filteredFirstPartyApps,
-                            onLaunchMixAuto = { app -> onOpenFirstPartyApp(app.id) },
+                            onLaunch = { app ->
+                                launcherViewModel.recordAppDrawerSearch(query)
+                                launchApp(context, app)
+                            },
+                            onLaunchMixAuto = { app ->
+                                launcherViewModel.recordAppDrawerSearch(query)
+                                onOpenFirstPartyApp(app.id)
+                            },
                             labelSizeSp = launcherViewModel.appDrawerLabelSp,
                             modifier = Modifier
                                 .weight(1f)
@@ -359,5 +441,7 @@ internal fun launchApp(context: android.content.Context, app: LaunchableAppEntry
         context.startActivity(launchIntent)
     } catch (exception: Exception) {
         Log.w(TAG, "Failed to launch ${app.label}", exception)
+        return
     }
+    AppLaunchStatsStore(context).record(app.packageName)
 }

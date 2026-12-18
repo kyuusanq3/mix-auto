@@ -55,6 +55,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.kyuusanq3.mixauto.data.map.FreeDriveRoadSample
 import com.kyuusanq3.mixauto.domain.map.CarMapEngine
 import com.kyuusanq3.mixauto.ui.theme.CarBodyText
 import com.kyuusanq3.mixauto.ui.theme.CarDimensions
@@ -113,7 +114,24 @@ internal fun NavHudOverlay(
         .map { it.isNavigating }
         .distinctUntilChanged()
         .collectAsState(initial = false)
-    if (!isNavigating) return
+    val isCameraDetached by engine.uiState
+        .map { it.isCameraDetached }
+        .distinctUntilChanged()
+        .collectAsState(initial = false)
+    val isInTopDownView by engine.uiState
+        .map { it.isInTopDownView }
+        .distinctUntilChanged()
+        .collectAsState(initial = false)
+    val freeDriveRoadName by engine.uiState
+        .map { it.freeDriveRoadName }
+        .distinctUntilChanged()
+        .collectAsState(initial = null)
+    val freeDriveRoad = freeDriveRoadName?.takeIf { FreeDriveRoadSample.isDisplayableFreeDriveRoad(it) }
+    val showFreeDriveRoad = !isNavigating &&
+        !isCameraDetached &&
+        !isInTopDownView &&
+        freeDriveRoad != null
+    if (!isNavigating && !showFreeDriveRoad) return
 
     val streetName by engine.uiState
         .map { it.streetName }
@@ -127,6 +145,7 @@ internal fun NavHudOverlay(
         .map { it.distanceToNextTurn }
         .distinctUntilChanged()
         .collectAsState(initial = null)
+    val headline = if (isNavigating) streetName else freeDriveRoad.orEmpty()
 
     Surface(
         modifier = modifier,
@@ -142,31 +161,35 @@ internal fun NavHudOverlay(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(CarDimensions.PaneGap),
         ) {
-            Icon(
-                imageVector = maneuverIcon(turnInstruction),
-                contentDescription = turnInstruction ?: "On route",
-                modifier = Modifier.size(NavHudManeuverIconSize),
-                tint = ElectricCyan,
-            )
+            if (isNavigating) {
+                Icon(
+                    imageVector = maneuverIcon(turnInstruction),
+                    contentDescription = turnInstruction ?: "On route",
+                    modifier = Modifier.size(NavHudManeuverIconSize),
+                    tint = ElectricCyan,
+                )
+            }
             Column(modifier = Modifier.weight(1f)) {
                 CarHeadlineText(
-                    text = streetName,
+                    text = headline,
                     style = MaterialTheme.typography.headlineLarge.copy(color = NavHudTextWhite),
                 )
-                turnInstruction?.let { instruction ->
-                    CarBodyText(
-                        text = instruction,
-                        modifier = Modifier.padding(top = 2.dp),
-                        style = MaterialTheme.typography.titleLarge.copy(color = NavHudTextWhite),
-                        maxLines = 1,
-                    )
-                }
-                distanceToNextTurn?.let { distance ->
-                    CarLabelText(
-                        text = distance,
-                        modifier = Modifier.padding(top = 2.dp),
-                        style = MaterialTheme.typography.titleMedium.copy(color = NavHudTextWhite),
-                    )
+                if (isNavigating) {
+                    turnInstruction?.let { instruction ->
+                        CarBodyText(
+                            text = instruction,
+                            modifier = Modifier.padding(top = 2.dp),
+                            style = MaterialTheme.typography.titleLarge.copy(color = NavHudTextWhite),
+                            maxLines = 1,
+                        )
+                    }
+                    distanceToNextTurn?.let { distance ->
+                        CarLabelText(
+                            text = distance,
+                            modifier = Modifier.padding(top = 2.dp),
+                            style = MaterialTheme.typography.titleMedium.copy(color = NavHudTextWhite),
+                        )
+                    }
                 }
             }
         }
