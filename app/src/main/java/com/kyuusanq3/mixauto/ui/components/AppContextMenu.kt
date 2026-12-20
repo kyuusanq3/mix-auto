@@ -16,7 +16,9 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.unit.DpOffset
+import androidx.lifecycle.viewmodel.compose.viewModel
 import com.kyuusanq3.mixauto.BuildConfig
+import com.kyuusanq3.mixauto.ui.settings.LauncherViewModel
 import com.kyuusanq3.mixauto.ui.theme.CarLabelText
 
 private const val TAG = "AppContextMenu"
@@ -45,6 +47,8 @@ fun AppContextDropdownMenu(
     offset: DpOffset = DpOffset.Zero,
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
+    val launcherViewModel: LauncherViewModel = viewModel()
+    val embedUiEnabled = BuildConfig.HEADUNIT_SYSTEM && launcherViewModel.embeddedAppsEnabled
 
     DropdownMenu(
         expanded = expanded,
@@ -67,14 +71,14 @@ fun AppContextDropdownMenu(
             enabled = isPinnedToDock || canAddToDock,
             onClick = {
                 onDismissRequest()
-                if (!isPinnedToDock && BuildConfig.HEADUNIT_SYSTEM) {
+                if (!isPinnedToDock && embedUiEnabled) {
                     onRequestEmbedForm()
                 } else {
                     onToggleDockPin()
                 }
             },
         )
-        if (isPinnedToDock && BuildConfig.HEADUNIT_SYSTEM) {
+        if (isPinnedToDock && embedUiEnabled) {
             DropdownMenuItem(
                 text = { CarLabelText("Embed window") },
                 leadingIcon = {

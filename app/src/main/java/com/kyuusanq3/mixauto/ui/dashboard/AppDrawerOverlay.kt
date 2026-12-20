@@ -51,6 +51,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.kyuusanq3.mixauto.BuildConfig
 import com.kyuusanq3.mixauto.data.apps.AppLaunchStatsStore
 import com.kyuusanq3.mixauto.data.apps.LaunchableAppEntry
 import com.kyuusanq3.mixauto.ui.components.AppContextDropdownMenu
@@ -108,10 +109,13 @@ fun AppDrawerOverlay(
     }
 
     val filteredFirstPartyApps = remember(query) {
+        val visibleFirstPartyApps = FIRST_PARTY_APPS.filter { app ->
+            app.id != FirstPartyAppId.EMBEDDED_APPS || BuildConfig.HEADUNIT_SYSTEM
+        }
         if (query.length < 1) {
-            FIRST_PARTY_APPS
+            visibleFirstPartyApps
         } else {
-            FIRST_PARTY_APPS.filter { app ->
+            visibleFirstPartyApps.filter { app ->
                 app.label.contains(query, ignoreCase = true)
             }
         }

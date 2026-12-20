@@ -84,7 +84,11 @@ fun EmbeddedMapFrame(
     var launchedSpec by remember(targetPackage) { mutableStateOf<EmbedWindowSpec?>(null) }
     val hostNeedsKeyboard = launcherViewModel.hostNeedsKeyboard()
     val hostNeedsKeyboardState = rememberUpdatedState(hostNeedsKeyboard)
+    val keyboardEnabled = launcherViewModel.embeddedKeyboardEnabled
     var keyboardOpen by remember { mutableStateOf(false) }
+    LaunchedEffect(keyboardEnabled) {
+        if (!keyboardEnabled) keyboardOpen = false
+    }
 
     DisposableEffect(engine) {
         EmbeddedMapHost.register(display)
@@ -306,7 +310,7 @@ fun EmbeddedMapFrame(
             )
         }
 
-        if (!keyboardOpen) {
+        if (keyboardEnabled && !keyboardOpen) {
             EmbedKeyboardShowButton(
                 enabled = !hostNeedsKeyboard,
                 onShow = { keyboardOpen = true },
@@ -316,7 +320,7 @@ fun EmbeddedMapFrame(
             )
         }
     }
-    if (keyboardOpen) {
+    if (keyboardEnabled && keyboardOpen) {
         EmbeddedPaneKeyboard(
             keysEnabled = !hostNeedsKeyboard,
             onStroke = { stroke ->

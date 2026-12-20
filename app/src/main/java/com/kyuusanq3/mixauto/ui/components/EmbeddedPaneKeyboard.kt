@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Keyboard
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
@@ -71,6 +72,39 @@ internal fun EmbedKeyboardShowButton(
 }
 
 /**
+ * Close button for the embed keyboard. Same non-focusable tap path as
+ * [EmbedKeyboardShowButton], so it does not take focus from a host text field.
+ */
+@Composable
+internal fun EmbedKeyboardCloseButton(
+    enabled: Boolean,
+    onClose: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val enabledState = rememberUpdatedState(enabled)
+    val onCloseState = rememberUpdatedState(onClose)
+    Box(
+        modifier = modifier
+            .size(CarDimensions.MinTapTarget)
+            .focusProperties { canFocus = false }
+            .background(DarkSurface, CircleShape)
+            .pointerInput(Unit) {
+                detectTapGestures {
+                    if (enabledState.value) onCloseState.value()
+                }
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            imageVector = Icons.Filled.Close,
+            contentDescription = "Close keyboard",
+            tint = ElectricCyan,
+            modifier = Modifier.size(32.dp),
+        )
+    }
+}
+
+/**
  * Keyboard drawn under the embed surface. Keys inject [EmbeddedKeyStroke]s.
  * They are not focusable and do not call the input method, so the app drawer
  * keyboard keeps the host window while it is open.
@@ -95,6 +129,16 @@ internal fun EmbeddedPaneKeyboard(
         modifier = modifier.height(KeyboardHeight),
         verticalArrangement = Arrangement.spacedBy(KeyGap),
     ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.End,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            EmbedKeyboardCloseButton(
+                enabled = keysEnabled,
+                onClose = onHide,
+            )
+        }
         rows.forEach { row ->
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -236,4 +280,5 @@ private val NUMBER_ROWS = listOf(
 
 private val KeyHeight = 48.dp
 private val KeyGap = 4.dp
-private val KeyboardHeight = KeyHeight * 4 + KeyGap * 3
+private val KeyboardHeight =
+    CarDimensions.MinTapTarget + KeyGap + KeyHeight * 4 + KeyGap * 3

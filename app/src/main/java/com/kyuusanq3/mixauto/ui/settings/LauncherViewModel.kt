@@ -113,6 +113,25 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         writeEmbedWindow(packageName, spec)
     }
 
+    var embeddedAppsEnabled by mutableStateOf(preferences.embeddedAppsEnabled)
+        private set
+
+    var embeddedKeyboardEnabled by mutableStateOf(preferences.embeddedKeyboardEnabled)
+        private set
+
+    fun updateEmbeddedAppsEnabled(enabled: Boolean) {
+        embeddedAppsEnabled = enabled
+        preferences.embeddedAppsEnabled = enabled
+        if (!enabled) {
+            updateEmbeddedPanePackage(null)
+        }
+    }
+
+    fun updateEmbeddedKeyboardEnabled(enabled: Boolean) {
+        embeddedKeyboardEnabled = enabled
+        preferences.embeddedKeyboardEnabled = enabled
+    }
+
     /**
      * Package painted in the map pane. Saved so the next boot can show it again.
      * Null means the built-in map. Shortcut taps and the album-art tap both set this.
@@ -137,6 +156,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     }
 
     private fun restoreEmbeddedPanePackage(): String? {
+        if (!preferences.embeddedAppsEnabled) return null
         val saved = preferences.embeddedPanePackage.trim()
         if (saved.isBlank()) return null
         return saved

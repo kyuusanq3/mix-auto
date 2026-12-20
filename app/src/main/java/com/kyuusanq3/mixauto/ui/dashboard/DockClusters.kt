@@ -30,11 +30,13 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.viewmodel.compose.viewModel
 import com.kyuusanq3.mixauto.BuildConfig
 import com.kyuusanq3.mixauto.ui.components.AppContextDropdownMenu
 import com.kyuusanq3.mixauto.ui.components.EmbedOrientationDialog
 import com.kyuusanq3.mixauto.ui.components.launchAppByPackage
 import com.kyuusanq3.mixauto.ui.components.rememberAppIcon
+import com.kyuusanq3.mixauto.ui.settings.LauncherViewModel
 import com.kyuusanq3.mixauto.ui.theme.CarDimensions
 import com.kyuusanq3.mixauto.ui.theme.ElectricCyan
 
@@ -186,6 +188,7 @@ private fun PinnedDockAppItem(
     onToggleDockPin: () -> Unit,
 ) {
     val context = LocalContext.current
+    val launcherViewModel: LauncherViewModel = viewModel()
     var showMenu by remember { mutableStateOf(false) }
     var showEmbedForm by remember { mutableStateOf(false) }
     val appIcon = rememberAppIcon(packageName)
@@ -210,7 +213,7 @@ private fun PinnedDockAppItem(
                 .size(tapTarget)
                 .combinedClickable(
                     onClick = {
-                        if (BuildConfig.HEADUNIT_SYSTEM) {
+                        if (BuildConfig.HEADUNIT_SYSTEM && launcherViewModel.embeddedAppsEnabled) {
                             onTogglePaneApp()
                         } else {
                             launchAppByPackage(context, packageName)

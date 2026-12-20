@@ -94,6 +94,7 @@ fun ImmersiveMediaPlayerContent(
     val onOpenAudioSettingsState = rememberUpdatedState(onOpenAudioSettings)
     val playbackPackage = playbackPackageForPane(mediaState, defaultAudioPackage)
     val playerPaneActive = BuildConfig.HEADUNIT_SYSTEM &&
+        launcherViewModel.embeddedAppsEnabled &&
         playbackPackage.isNotBlank() &&
         launcherViewModel.embeddedPanePackage == playbackPackage
     val fallbackResumeLink = launcherViewModel.audioFallbackResumeLink.takeIf { it.isNotBlank() }
@@ -402,7 +403,7 @@ private fun openAlbumArtApp(
     launcherViewModel: LauncherViewModel,
 ) {
     if (packageName.isBlank()) return
-    if (!BuildConfig.HEADUNIT_SYSTEM) {
+    if (!BuildConfig.HEADUNIT_SYSTEM || !launcherViewModel.embeddedAppsEnabled) {
         launchAppByPackage(context, packageName)
         return
     }

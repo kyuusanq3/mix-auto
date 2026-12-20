@@ -53,6 +53,7 @@ import com.kyuusanq3.mixauto.ui.dashboard.ActivePanel
 import com.kyuusanq3.mixauto.ui.dashboard.DashboardScreen
 import com.kyuusanq3.mixauto.ui.dashboard.dismissToBasePanel
 import com.kyuusanq3.mixauto.ui.firstparty.AndroidAutoScreen
+import com.kyuusanq3.mixauto.ui.firstparty.EmbeddedAppsScreen
 import com.kyuusanq3.mixauto.ui.firstparty.FirstPartyAppId
 import com.kyuusanq3.mixauto.ui.firstparty.FloatingWindowScreen
 import com.kyuusanq3.mixauto.ui.firstparty.ReminderChecklistPopup
@@ -350,6 +351,16 @@ class MainActivity : ComponentActivity() {
                                     onWidthPercentChange = launcherViewModel::updateFloatingWindowWidthPercent,
                                     onHorizontalPercentChange = launcherViewModel::updateFloatingWindowHorizontalPercent,
                                     onVerticalPercentChange = launcherViewModel::updateFloatingWindowVerticalPercent,
+                                    onDismiss = launcherViewModel::closeFirstPartyApp,
+                                    modifier = Modifier.fillMaxSize(),
+                                )
+                            }
+                            FirstPartyAppId.EMBEDDED_APPS -> {
+                                EmbeddedAppsScreen(
+                                    embeddedAppsEnabled = launcherViewModel.embeddedAppsEnabled,
+                                    embeddedKeyboardEnabled = launcherViewModel.embeddedKeyboardEnabled,
+                                    onSetEmbeddedAppsEnabled = launcherViewModel::updateEmbeddedAppsEnabled,
+                                    onSetEmbeddedKeyboardEnabled = launcherViewModel::updateEmbeddedKeyboardEnabled,
                                     onDismiss = launcherViewModel::closeFirstPartyApp,
                                     modifier = Modifier.fillMaxSize(),
                                 )

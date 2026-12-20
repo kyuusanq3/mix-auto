@@ -305,6 +305,26 @@ class LauncherPreferences(context: Context) {
         }
 
     /**
+     * When true, Max Auto opens pinned shortcuts and album-art taps in the map pane.
+     * Default on so existing head-unit installs keep the current embed behavior.
+     */
+    var embeddedAppsEnabled: Boolean
+        get() = prefs.getBoolean(KEY_EMBEDDED_APPS_ENABLED, true)
+        set(value) {
+            prefs.edit().putBoolean(KEY_EMBEDDED_APPS_ENABLED, value).apply()
+        }
+
+    /**
+     * When true, the embed pane shows the on-screen keyboard. Only used while
+     * [embeddedAppsEnabled] is on. Default on to match the current embed keyboard.
+     */
+    var embeddedKeyboardEnabled: Boolean
+        get() = prefs.getBoolean(KEY_EMBEDDED_KEYBOARD_ENABLED, true)
+        set(value) {
+            prefs.edit().putBoolean(KEY_EMBEDDED_KEYBOARD_ENABLED, value).apply()
+        }
+
+    /**
      * Package to embed window (`dynamic`, `phone_landscape`, `tablet_landscape`).
      * An optional `:dpi` suffix overrides density (`tablet_landscape:240`).
      * Saved `portrait` is phone landscape and saved `landscape` is tablet landscape.
@@ -505,6 +525,8 @@ class LauncherPreferences(context: Context) {
         private const val KEY_RESUME_AUDIO_ON_STARTUP = "resume_audio_on_startup"
         private const val KEY_DOCK_PINNED_PACKAGES = "dock_pinned_packages"
         private const val KEY_EMBEDDED_PANE_PACKAGE = "embedded_pane_package"
+        private const val KEY_EMBEDDED_APPS_ENABLED = "embedded_apps_enabled"
+        private const val KEY_EMBEDDED_KEYBOARD_ENABLED = "embedded_keyboard_enabled"
         private const val KEY_EMBED_PANE_ORIENTATIONS = "embed_pane_orientations"
         private const val KEY_ALBUM_ART_MODE = "album_art_mode"
         private const val KEY_AUDIO_METER_STYLE = "audio_meter_style"
